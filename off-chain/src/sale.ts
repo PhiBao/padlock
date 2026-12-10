@@ -253,6 +253,31 @@ export class SaleContract {
     return { built, scripts };
   }
 
+  /**
+   * Create the sale by locking already-minted supply (genesis allocation)
+   * held in `sourceUtxo`. Used when the token policy must pre-exist (e.g.
+   * governance bootstrapped from the same genesis mint).
+   */
+  async createSaleFromExisting(
+    sourceUtxo: UTxO,
+    amount: bigint,
+  ): Promise<{ built: BuiltTx; scripts: SaleScripts }> {
+    const scripts = this.saleScriptsFor(sourceUtxo);
+    const built = await this.builder.build(
+      [
+        spend.pubKey({ utxo: sourceUtxo, label: "supply" }),
+        output({
+          address: scripts.saleAddress,
+          value: { lovelace: 5_000_000n, [scripts.unit]: amount },
+          datum: { type: "inline", data: saleDatumData(0n, this.params.allowed) },
+          label: "sale",
+        }),
+      ],
+      { payer: this.wallet },
+    );
+    return { built, scripts };
+  }
+
   /** The vesting datum a buy of `amount` for `buyerPkh` must create. */
   vestingDatumFor(
     scripts: SaleScripts,
