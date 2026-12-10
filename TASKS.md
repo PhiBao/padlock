@@ -194,3 +194,8 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 - T04 PASS (primary path, no fallback): DAO lifecycle x2 cycles on devnet; poll-effect launches protocol Settings in cycle-1 closing tx and applies pause in cycle-2 closing tx (single validity interval, one withdrawal). DAO settings applier = team key (bootstrap, hash cycle makes script applier impossible there); protocol settings applier = poll-effect script. Smart-wallet treasury: M-of-N + lovelace-limit spender proven (mint/register/deposit/spend/reject-overspend). Product modules land in T07.
 - T07 done: dao.ts + treasury.ts product modules (launch/stake/proposal/vote/tally/end, protocol-settings launch/apply composition, smart-wallet treasury), decoder unit tests, spec/governance.md. Spike integration tests remain the e2e proof.
 - T08 script ready (run pending): off-chain/src/deploy.ts + deploy-preprod recipe. Needs PREPROD_API_KEY (Koios, user pastes into off-chain/.env.local) and faucet funds to land. Deployment sequence: genesis mint -> DAO settings -> poll-effect registration -> stake -> cycle1 (EndProposal launches protocol settings) -> treasury -> demo sale + buy.
+- T10 done: Vite+React frontend shell, CIP-30 wallet connect, Koios/Blockfrost provider abstraction (key in localStorage), preprod guard.
+- T11 done: launch manifest + sale board (create/buy with projected-vs-confirmed labelling).
+- T12 done: vesting positions + claim (library claimParts, 3 ADA floor).
+- T13 done: governance (stake/propose/accept/vote/tally/execute pause-flip) + treasury spend under limit.
+- T14 done: failure/empty/loading states, wrong-network guard, per-action errors with recovery hints.

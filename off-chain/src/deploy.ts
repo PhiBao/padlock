@@ -71,7 +71,7 @@ async function main() {
   if (!hasBundledBlueprint()) {
     throw new Error("No bundled blueprint — run `just build` first.");
   }
-  const apiKey = (process.env.PREPROD_API_KEY ?? "").trim();
+  const apiKey = ((process.env.KOIOS_API_KEY || process.env.PREPROD_API_KEY || "")).trim();
   const provider = new KoiosProvider("preprod", apiKey);
   const network = "preprod" as const;
 
@@ -254,6 +254,9 @@ async function main() {
   deployment.daoSettings = {
     address: settingsAddress,
     policyId: scripts.settingsPolicy,
+    seedUtxo: settingsSeed.input,
+    proposerPkh: deployer.pubKeyHash,
+    applyDelay: 60_000,
     stakeValidator: resolveScriptHash(
       scripts.stakeScript.code,
       scripts.stakeScript.version,
@@ -449,6 +452,9 @@ async function main() {
   deployment.protocolSettings = {
     address: settingsAddrP,
     policyId: settingsPolicyP,
+    seedUtxo: protoSeed.input,
+    proposerPkh: deployer.pubKeyHash,
+    applyDelay: 60_000,
   };
   const settingsPUtxo = withData(await utxosOf(settingsAddrP));
   deployment.protocolSettingsUtxo = settingsPUtxo.input;
@@ -494,6 +500,9 @@ async function main() {
   deployment.walletConfigSettings = {
     address: treasury.settingsAddress,
     policyId: treasury.settingsPolicy,
+    seedUtxo: wCfgSeed.input,
+    proposerPkh: deployer.pubKeyHash,
+    config: { members: [deployer.pubKeyHash, voter.pubKeyHash], threshold: 1 },
   };
   record(
     "treasuryMint",
@@ -511,6 +520,10 @@ async function main() {
     address: treasury.walletAddress,
     walletHash: treasury.walletHash,
     limitHash: treasury.limitHash,
+    walletSeed: walletSeed.input,
+    adminPkh: deployer.pubKeyHash,
+    walletTokenNameHex: stringToHex("treasury"),
+    spendingLimit: 2_000_000,
   };
   let walletUtxo = withData(await utxosOf(treasury.walletAddress));
   record(
@@ -571,6 +584,17 @@ async function main() {
       created.scripts.saleScript,
       "V3",
     ),
+    params: {
+      tokenName: "PAD",
+      totalSupply: "1000000",
+      priceLovelace: "150000",
+      cap: "100000",
+      deadline: now + 7 * 24 * 3600_000,
+      vestingStart: now - 24 * 3600_000,
+      vestingEnd: now + 30 * 24 * 3600_000,
+      vestingRecovery: now + 37 * 24 * 3600_000,
+      feeBps: 200,
+    },
   };
   const saleUtxoNow = withData(await provider.fetchUTxOs(created.built.txHash));
   const buyBuilt = await sale.buy(
@@ -583,7 +607,10 @@ async function main() {
   record("saleDemoBuy", await signSubmit(buyBuilt));
 
   // ---- 7. Persist deployment record (public data only) ----
-  const outPath = new URL("../deployment.json", import.meta.url).pathname;
+  const outPath = new URL(
+    "../../frontend/public/deployment.json",
+    import.meta.url,
+  ).pathname;
   writeFileSync(outPath, JSON.stringify(deployment, null, 2) + "\n");
   console.log("DEPLOYMENT_WRITTEN", outPath);
   console.log(JSON.stringify(deployment, null, 2));
