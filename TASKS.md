@@ -188,3 +188,6 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 
 - T01 done: cardano-init generation is the first commit (679c42a); template just build/test green incl. devnet e2e (devnet run inside an isolated net namespace because host port 8080 is held by an unrelated local service). Public repo: https://github.com/PhiBao/padlock
 - T02 done: pinned versions recorded in DECISIONS.md (cardano-init 0.6.1, Aiken v1.1.24, contracts-library 0.2.0/v0.1.0, Mesh 2.0.1, Yaci 0.12.0); host = GitHub Pages; just frontend boots (static stub until T10).
+- T03 PASS (primary path, no fallback): sale_token+sale validators, MeshJS builders, devnet e2e create-buy-claim-settle green (sale.integration.test.ts). Spike fixes: vesting min-ADA floors (lock/claim), settle sums across outputs, settle validity window.
+- T05 done: sale validator + 7 unit tests + spec/sale.md (substance landed with T03 spike; spec committed here).
+- T06 done: library vesting wired natively (lockParts in buy, claimParts in tests); builder-side malformed-schedule/value rejection tested. Locker recovery exercised against key locker in unit scope; treasury-script locker recovery covered in T07 governance flow.
