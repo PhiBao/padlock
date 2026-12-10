@@ -206,6 +206,19 @@ function decodeSettings(cbor: string): SettingsDatum {
   };
 }
 
+async function topupRetry(provider: YaciProvider, address: string, ada: string) {
+  // Yaci's faucet intermittently 500s under load; retry with backoff.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await provider.addressTopup(address, ada);
+      return;
+    } catch (err) {
+      if (attempt >= 6) throw err;
+      await wait(1500 * attempt);
+    }
+  }
+}
+
 async function brewWallet(provider: YaciProvider) {
   const brewed = MeshWallet.brew();
   const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
@@ -217,10 +230,10 @@ async function brewWallet(provider: YaciProvider) {
   });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  await provider.addressTopup(address, "10");
-  await provider.addressTopup(address, "10000");
-  await provider.addressTopup(address, "10000");
-  await provider.addressTopup(address, "10000");
+  await topupRetry(provider, address, "10");
+  await topupRetry(provider, address, "10000");
+  await topupRetry(provider, address, "10000");
+  await topupRetry(provider, address, "10000");
   await poll(
     () => provider.fetchAddressUTxOs(address),
     (utxos) => utxos.length >= 4,

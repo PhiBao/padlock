@@ -12,10 +12,20 @@
 
 ## Tokens (exact values set in T17, recorded here)
 
-- Color: ink background scale (3 steps), paper text scale (3 steps), signal gold (actions of consequence only), confirm green / warn amber / fault red (states only, never decoration). No gradients except possibly a single countdown glow — earn it or cut it.
-- Type: display grotesk + mono pairing above; line-length capped for humans, uncapped for hashes (truncated middle with copy).
-- Spacing/radius: 4pt base grid; radius small (2–6px) — hardware, not bubbles. Borders do the separating, not shadows.
-- Motion: 120–200ms state transitions, one easing; countdown ticks without layout shift.
+Implemented in `frontend/src/styles.css` (T10–T17):
+
+- Color: ink `#0B0E13`, panel `#11161F`, panel-2 `#161D28`, line `#232C3A`,
+  paper `#E9EDF3`, muted `#8B96A9`, faint `#5B6678`, signal gold `#E3B341`
+  (irreversible actions only), confirm `#3FB96F`, warn `#E0A13E`, fault
+  `#E5534B`. No gradients. Borders separate; shadows unused.
+- Type: "Space Grotesk" display/body stack, "JetBrains Mono"/ui-monospace for
+  hashes, amounts, labels. Six-step scale via component classes (brand 22px,
+  section 24px, telemetry value 20px, body 14px, caption 12px, micro-label
+  10–11px mono uppercase).
+- Spacing/radius: 4pt base grid (14/16/18/20/22/30px steps in use); radius
+  4px controls, 999px beacons/chips only.
+- Motion: 300ms meter fill, 800ms spinner; both disabled under
+  `prefers-reduced-motion`.
 
 ## Key screens (build exactly this behaviour and hierarchy)
 

@@ -84,7 +84,7 @@ section.flow { border-top: 1px solid var(--line); padding: 30px 0 8px; margin-to
 
 label.field { display: block; margin: 14px 0 4px; }
 label.field span { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: var(--faint); text-transform: uppercase; margin-bottom: 6px; }
-input[type="text"], input[type="number"], textarea, select {
+input, textarea, select {
   width: 100%; background: var(--ink); color: var(--paper);
   border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px;
   font-family: var(--mono); font-size: 14px; outline: none;
