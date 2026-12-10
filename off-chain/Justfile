@@ -58,3 +58,7 @@ redeem txhash: _install
 
 clean:
     @rm -rf node_modules dist
+
+# Deploy Padlock to Cardano preprod (needs MNEMONIC/VOTER_MNEMONIC/PREPROD_API_KEY in .env.local).
+deploy-preprod: _install
+    npx tsx src/deploy.ts
