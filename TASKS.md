@@ -199,3 +199,5 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 - T12 done: vesting positions + claim (library claimParts, 3 ADA floor).
 - T13 done: governance (stake/propose/accept/vote/tally/execute pause-flip) + treasury spend under limit.
 - T14 done: failure/empty/loading states, wrong-network guard, per-action errors with recovery hints.
+- T15 done: security review in spec/security.md (sale/DAO/treasury/frontend/deploy; accepted risks disclosed).
+- T16 done: decoder/display-math unit tests (sale datum, stake/proposal incl. tally votes, DAO settings); full gates green at T18.
