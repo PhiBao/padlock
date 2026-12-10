@@ -68,6 +68,11 @@ describe("vesting lock validation (builder-side, T06)", () => {
         provider: undefined as never,
         network: "preview",
         wallet: undefined as never,
+        settings: {
+          policyId: "11".repeat(28),
+          tokenName: "73657474696e6773",
+          address: "",
+        },
         params: {
           tokenName: "PAD",
           totalSupply: 1_000n,

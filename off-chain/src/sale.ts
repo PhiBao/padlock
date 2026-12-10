@@ -10,6 +10,7 @@ import {
   type NetworkInput,
   output,
   type PartEntry,
+  referenceInput,
   resolveScriptHash,
   spend,
   stringToHex,
@@ -25,7 +26,13 @@ import {
   vestingScript,
 } from "@contracts-library/meshjs";
 
-import { bundledBlueprint, findValidator, LANGUAGE_VERSION } from "./contract.js";
+import {
+  bundledBlueprint,
+  findSettingsUtxo,
+  findValidator,
+  LANGUAGE_VERSION,
+  type SettingsRef,
+} from "./contract.js";
 
 // Padlock sale bindings: the one-shot launch-token mint policy and the capped
 // fixed-price allowlist sale validator (on-chain/), with buys creating
@@ -116,12 +123,15 @@ export type SaleContractInput = {
   /** Seller wallet: creates the sale and settles it. */
   wallet: TxWallet;
   params: SaleParams;
+  /** Protocol Settings instance whose pause flag gates buys. */
+  settings: SettingsRef;
 };
 
 export class SaleContract {
   private readonly provider: SaleProvider;
   private readonly wallet: TxWallet;
   private readonly params: SaleParams;
+  private readonly settings: SettingsRef;
   private readonly builder: TxBuilder;
   private readonly mintCode: string;
   private readonly saleCode: string;
@@ -130,6 +140,7 @@ export class SaleContract {
     this.provider = input.provider;
     this.wallet = input.wallet;
     this.params = input.params;
+    this.settings = input.settings;
     this.builder = new TxBuilder({
       network: input.network,
       provider: input.provider,
@@ -183,6 +194,8 @@ export class SaleContract {
         BigInt(p.vestingRecovery),
         BigInt(p.feeBps),
         p.feePkh,
+        this.settings.policyId,
+        this.settings.tokenName,
       ],
       "Mesh",
     );
@@ -278,6 +291,12 @@ export class SaleContract {
     nowMs: number,
   ): Promise<BuiltTx> {
     const p = this.params;
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. Launch the protocol Settings first.`,
+      );
+    }
     const scripts = this.saleScriptsFor(saleUtxo);
     if (!p.allowed.includes(buyerPkh)) {
       throw new Error("Buyer is not on the sale allowlist");
@@ -310,6 +329,7 @@ export class SaleContract {
         label: "saleContinuation",
       }),
       ...lockParts({ datum: vestingDatum, networkId, minUtxoLovelace: 3_000_000n }),
+      referenceInput({ utxo: settingsUtxo, label: "protocolSettings" }),
       validity({ from: nowMs }),
       guard.pubKey({ keyHash: buyerPkh }),
     ];
@@ -401,6 +421,8 @@ export class SaleContract {
         BigInt(p.vestingRecovery),
         BigInt(p.feeBps),
         p.feePkh,
+        this.settings.policyId,
+        this.settings.tokenName,
       ],
       "Mesh",
     );
