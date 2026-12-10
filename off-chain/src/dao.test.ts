@@ -74,6 +74,31 @@ describe("governance datum decoders", () => {
     expect(d.results).toEqual([scriptHash]);
   });
 
+  it("round-trips a tally proposal with votes", () => {
+    const cbor = serializeData(
+      proposalDatumToData({
+        thresholds: {
+          create: 1n,
+          cosign: 2n,
+          accept: 3n,
+          vote: 4n,
+          execute: 5n,
+        },
+        timingConfig: {
+          draftLength: 10_000,
+          votingLength: 20_000,
+          tallyLength: 30_000,
+        },
+        startTime: 999_000,
+        status: { kind: "Tally", votes: [200n, 0n] },
+        results: [scriptHash],
+      }),
+      "Mesh",
+    );
+    const d = decodeProposalDatum(cbor);
+    expect(d.status).toEqual({ kind: "Tally", votes: [200n, 0n] });
+  });
+
   it("round-trips DAO settings through the settings datum", () => {
     const current = daoSettingsToData({
       thresholds: {
