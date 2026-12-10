@@ -134,16 +134,15 @@ async function main() {
     return built.txHash;
   };
   const utxosOf = (addr: string) => provider.fetchAddressUTxOs(addr);
-  const firstPure = async (addr: string) => {
+  const firstPure = async (addr: string, skip = 0) => {
     const us = await utxosOf(addr);
-    // Prefer a pure-ADA UTxO; fall back to the largest (seed spends return
-    // any attached tokens to change, so mixed UTxOs are safe seeds too).
-    return (
-      us.find((u) => u.output.amount.every((a) => a.unit === "lovelace")) ??
-      us.reduce((best, u) =>
-        lovelaceOf(u) > lovelaceOf(best) ? u : best,
-      us[0])
+    // Prefer pure-ADA UTxOs (distinct seeds matter: two seeds fetched back
+    // to back would collide on the same UTxO — pass skip=1 for the second).
+    const pure = us.filter((u) =>
+      u.output.amount.every((a) => a.unit === "lovelace"),
     );
+    if (pure[skip]) return pure[skip];
+    return us.reduce((best, u) => (lovelaceOf(u) > lovelaceOf(best) ? u : best), us[0]);
   };
   const withData = (us: UTxO[]) => {
     const u = us.find((x) => x.output.plutusData !== undefined);
@@ -470,7 +469,7 @@ async function main() {
 
   // ---- 5. Treasury wallet (config settings + mint + deposit) ----
   const wCfgSeed = await firstPure(deployer.address);
-  const walletSeed = await firstPure(deployer.address);
+  const walletSeed = await firstPure(deployer.address, 1);
   const treasury = deriveTreasury({
     settingsSeed: {
       txHash: wCfgSeed.input.txHash,
