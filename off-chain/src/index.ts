@@ -10,3 +10,5 @@
 export * from "./contract.js";
 export * from "./settings.js";
 export * from "./sale.js";
+export * from "./dao.js";
+export * from "./treasury.js";
