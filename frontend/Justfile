@@ -1,10 +1,11 @@
-# Padlock frontend component.
+# Padlock frontend component (Vite + React).
 # Long-running dev recipe only (never aggregated into the root gates).
 
-# Serve the frontend against preprod. The real Vite app lands in T10; until
-# then this serves the static placeholder page.
 dev:
-    @python3 -m http.server 5173 --directory .
+    @pnpm dev
+
+build:
+    @pnpm build
 
 clean:
     @rm -rf dist node_modules

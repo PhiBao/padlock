@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Padlock money flow</title>
+<style>
+  body { margin:0; background:#0B0E13; font-family: system-ui, sans-serif; }
+  .wrap { width: 1180px; margin: 0 auto; padding: 28px 0 8px; }
+  h1 { color:#E9EDF3; font-size:22px; margin:0 0 4px 36px; font-weight:700; }
+  .sub { color:#8B96A9; font-size:13px; margin:0 0 14px 36px; }
+  svg text { font-family: system-ui, sans-serif; }
+  .nm { fill:#E9EDF3; font-size:15px; font-weight:600; }
+  .sl { fill:#8B96A9; font-size:10.5px; font-family: ui-monospace, monospace; }
+  .tg { fill:#0B0E13; font-size:9px; font-weight:700; letter-spacing:.08em; }
+  .alab { fill:#8B96A9; font-size:10px; font-weight:700; letter-spacing:.06em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>One launch, one flow</h1>
+<p class="sub">Every step is a transaction a judge can verify on preprod. The buy is atomic: payment and vesting lock land together or not at all.</p>
+<svg id="flow" role="img" aria-labelledby="flow-title flow-desc" viewBox="0 0 1180 430" width="1180" height="430">
+  <title id="flow-title">Padlock money flow</title>
+  <desc id="flow-desc">Five stages: launch locks the supply in a sale, buys create vesting locks atomically, beneficiaries claim as the schedule vests, holders stake and vote, and a passed poll applies the protocol change in its closing transaction.</desc>
+  <defs>
+    <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8B96A9"/></marker>
+    <marker id="arrG" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#E3B341"/></marker>
+  </defs>
+  <rect width="1180" height="430" fill="#0B0E13"/>
+
+  <!-- stage connectors -->
+  <path d="M 236 170 H 268" stroke="#8B96A9" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M 452 170 H 484" stroke="#E3B341" stroke-width="1.5" fill="none" marker-end="url(#arrG)"/>
+  <path d="M 668 170 H 700" stroke="#8B96A9" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M 884 170 H 916" stroke="#8B96A9" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <!-- guard returns (dashed, below) -->
+  
+  
+
+  <g>
+    <rect x="197" y="84" width="110" height="16" fill="#0B0E13"/><text class="alab" x="252" y="96" text-anchor="middle">SUPPLY LOCKED</text>
+    <rect x="403" y="84" width="130" height="16" fill="#0B0E13"/><text class="alab" x="468" y="96" text-anchor="middle">PAID + VESTED</text>
+    <rect x="619" y="84" width="110" height="16" fill="#0B0E13"/><text class="alab" x="674" y="96" text-anchor="middle">TOKENS FREE</text>
+    <rect x="840" y="84" width="120" height="16" fill="#0B0E13"/><text class="alab" x="900" y="96" text-anchor="middle">QUORUM PASSED</text>
+    
+  </g>
+
+  <!-- stages -->
+  <rect x="36" y="110" width="200" height="120" fill="#11161F" stroke="#232C3A"/>
+  <rect x="36" y="110" width="52" height="18" fill="#E9EDF3"/><text class="tg" x="44" y="123">STEP 1</text>
+  <text class="nm" x="52" y="162">Launch</text>
+  <text class="sl" x="52" y="184">mint supply once</text>
+  <text class="sl" x="52" y="202">lock in sale UTxO</text>
+  <text class="sl" x="52" y="220">terms compiled in</text>
+
+  <rect x="268" y="110" width="184" height="120" fill="#11161F" stroke="#E3B341"/>
+  <rect x="268" y="110" width="52" height="18" fill="#E3B341"/><text class="tg" x="276" y="123">STEP 2</text>
+  <text class="nm" x="284" y="162">Buy</text>
+  <text class="sl" x="284" y="184">pay ADA · sold advances</text>
+  <text class="sl" x="284" y="202">vesting lock created</text>
+  <text class="sl" x="284" y="220">same transaction</text>
+
+  <rect x="484" y="110" width="184" height="120" fill="#11161F" stroke="#232C3A"/>
+  <rect x="484" y="110" width="52" height="18" fill="#E9EDF3"/><text class="tg" x="492" y="123">STEP 3</text>
+  <text class="nm" x="500" y="162">Claim</text>
+  <text class="sl" x="500" y="184">linear release by time</text>
+  <text class="sl" x="500" y="202">remainder stays locked</text>
+  <text class="sl" x="500" y="220">locker recovers late tail</text>
+
+  <rect x="700" y="110" width="184" height="120" fill="#11161F" stroke="#232C3A"/>
+  <rect x="700" y="110" width="52" height="18" fill="#E9EDF3"/><text class="tg" x="708" y="123">STEP 4</text>
+  <text class="nm" x="716" y="162">Stake + vote</text>
+  <text class="sl" x="716" y="184">weight = staked PAD</text>
+  <text class="sl" x="716" y="202">draft · voting · tally</text>
+  <text class="sl" x="716" y="220">locks until phase ends</text>
+
+  <rect x="916" y="110" width="200" height="120" fill="#11161F" stroke="#232C3A"/>
+  <rect x="916" y="110" width="52" height="18" fill="#E9EDF3"/><text class="tg" x="924" y="123">STEP 5</text>
+  <text class="nm" x="932" y="162">Execute</text>
+  <text class="sl" x="932" y="184">poll closes · effect runs</text>
+  <text class="sl" x="932" y="202">protocol flip applies</text>
+  <text class="sl" x="932" y="220">treasury spends by policy</text>
+
+  <!-- guard labels under buy -->
+  <text class="sl" x="36" y="352">Validator rejects: non-allowlisted · over cap · past deadline · paused · underpaid · wrong vesting terms</text>
+  <text class="sl" x="36" y="376">Settle (any time after deadline): proceeds − 2% fee → treasury · unsold tokens → seller · no continuation</text>
+
+  <!-- legend -->
+  <line x1="36" y1="408" x2="72" y2="408" stroke="#8B96A9" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text class="sl" x="80" y="412">STATE FLOW</text>
+  <line x1="220" y1="408" x2="256" y2="408" stroke="#E3B341" stroke-width="1.5" marker-end="url(#arrG)"/>
+  <text class="sl" x="264" y="412">ATOMIC BUY</text>
+  <line x1="400" y1="408" x2="436" y2="408" stroke="#8B96A9" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arr)"/>
+  <text class="sl" x="444" y="412">GUARD</text>
+</svg>
+</div>
+</body>
+</html>

@@ -134,10 +134,17 @@ async function main() {
     return built.txHash;
   };
   const utxosOf = (addr: string) => provider.fetchAddressUTxOs(addr);
-  const firstPure = async (addr: string) =>
-    (await utxosOf(addr)).find((u) =>
-      u.output.amount.every((a) => a.unit === "lovelace"),
-    )!;
+  const firstPure = async (addr: string) => {
+    const us = await utxosOf(addr);
+    // Prefer a pure-ADA UTxO; fall back to the largest (seed spends return
+    // any attached tokens to change, so mixed UTxOs are safe seeds too).
+    return (
+      us.find((u) => u.output.amount.every((a) => a.unit === "lovelace")) ??
+      us.reduce((best, u) =>
+        lovelaceOf(u) > lovelaceOf(best) ? u : best,
+      us[0])
+    );
+  };
   const withData = (us: UTxO[]) => {
     const u = us.find((x) => x.output.plutusData !== undefined);
     if (!u) throw new Error("expected datum UTxO");
@@ -322,7 +329,9 @@ async function main() {
       stakeDatum: aStake.datum,
       settingsUtxo,
       validFrom,
-      validUntil: validFrom + 20_000,
+      // 120s window: preprod slots are 20s, so the tx must survive
+      // submission→inclusion delay (devnet's 5–20s windows expire here).
+      validUntil: validFrom + 120_000,
       stakeAmount: 200n,
     });
     const createHash = await signSubmit(
