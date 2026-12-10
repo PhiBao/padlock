@@ -9,7 +9,11 @@ use cardano/transaction.{
   placeholder,
 }
 use contracts_library/vesting/types.{VestedAsset, VestingDatum}
-use helpers.{mock_output_reference}
+use helpers.{
+  mock_output_reference, mock_settings_input, test_settings_policy,
+  test_settings_token_name,
+}
+use protocol_settings
 
 /// Padlock sale validator: a capped fixed-price allowlist sale whose buys
 /// atomically create library linear-vesting positions.
@@ -103,6 +107,8 @@ validator sale(
   vesting_recovery: Int,
   fee_bps: Int,
   fee_pkh: ByteArray,
+  settings_policy: PolicyId,
+  settings_token_name: AssetName,
 ) {
   spend(
     datum: Option<Data>,
@@ -119,6 +125,11 @@ validator sale(
     when rdmr is {
       Buy(amount) -> {
         expect amount >= 1
+        // Protocol pause gate: while the DAO-governed Settings instance is
+        // paused, no buys land. Settle is never gated (see below).
+        let settings =
+          protocol_settings.read(tx, settings_policy, settings_token_name)
+        expect !settings.pause_protocol
         expect amount <= input_tokens
         expect sale_datum.sold + amount <= cap
         expect now(tx) <= deadline
@@ -288,6 +299,8 @@ fn run_buy(tx: Transaction) -> Bool {
     t_vrecovery,
     200,
     t_fee,
+    test_settings_policy,
+    test_settings_token_name,
     test_datum(0),
     Buy(100),
     mock_output_reference(0),
@@ -299,6 +312,7 @@ fn buy_tx(signers: List<ByteArray>, sold_after: Int, price_paid: Int) -> Transac
   Transaction {
     ..placeholder,
     inputs: [sale_input(0, 1_000, 10_000_000)],
+    reference_inputs: [mock_settings_input(False)],
     outputs: [
       cont_output(sold_after, 900, 10_000_000 + price_paid),
       vesting_output(100),
@@ -314,6 +328,15 @@ test success_buy_creates_vesting() {
 
 test fail_buy_by_non_allowlisted() fail {
   run_buy(buy_tx([t_other], 100, 100 * t_price))
+}
+
+test fail_buy_when_paused() fail {
+  let tx =
+    Transaction {
+      ..buy_tx([t_buyer], 100, 100 * t_price),
+      reference_inputs: [mock_settings_input(True)],
+    }
+  run_buy(tx)
 }
 
 test fail_buy_underpaid() fail {
@@ -345,6 +368,8 @@ test fail_buy_over_cap() fail {
     t_vrecovery,
     200,
     t_fee,
+    test_settings_policy,
+    test_settings_token_name,
     test_datum(950),
     Buy(100),
     mock_output_reference(0),
@@ -367,6 +392,8 @@ fn run_settle(tx: Transaction) -> Bool {
     t_vrecovery,
     200,
     t_fee,
+    test_settings_policy,
+    test_settings_token_name,
     test_datum(100),
     Settle,
     mock_output_reference(0),

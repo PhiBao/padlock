@@ -24,7 +24,12 @@ import {
   type SaleParams,
 } from "./sale.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
-import { chainTime } from "./settings.js";
+import {
+  chainTime,
+  launchSettings,
+  ProtocolSettings,
+  settingsRefFor,
+} from "./settings.js";
 
 // End-to-end spike (T03): create sale → allowlisted buy (vesting lock) →
 // beneficiary claim → settle after deadline. Runs only with a live devnet
@@ -94,6 +99,27 @@ async function brewWallet(provider: YaciProvider) {
       provider,
     );
 
+    // Protocol Settings (pause gate) — launched unpaused by the seller.
+    const launched = await launchSettings({
+      provider,
+      wallet: seller.wallet,
+      network,
+      applyDelay: 0,
+    });
+    await launched.built.sign();
+    await launched.built.submit();
+    await waitForTx(provider, launched.built.txHash);
+    const protocolSettings = new ProtocolSettings({
+      provider,
+      wallet: seller.wallet,
+      network,
+      deployment: launched.deployment,
+    });
+    expect(await protocolSettings.read()).toEqual({
+      paused: false,
+      pending: null,
+    });
+
     const t0 = await chainTime(provider);
     const vestingHash = resolveScriptHash(vestingScript().code, "V3");
     const params: SaleParams = {
@@ -119,6 +145,7 @@ async function brewWallet(provider: YaciProvider) {
       network,
       wallet: seller.wallet,
       params,
+      settings: settingsRefFor(launched.deployment, 0),
     });
 
     // Create: mint 1000 PAD, lock at the sale script.
