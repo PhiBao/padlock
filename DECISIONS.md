@@ -17,3 +17,17 @@
 15. **Non-goals (excluded for identity, not speed):** auctions/price discovery; secondary trading/AMM; multi-token payroll; CIP-113 bonds; campaign/incentive engine; mobile app; backend/accounts; AI. Each would blur "launch, vest, govern."
 16. **Cost: $0 cash plan.** Preprod faucet tADA, free provider tiers with user-supplied key, free static hosting. No paid APIs. Library is Apache-2.0 (preserve licence notices). Assumption: founder confirms no hidden budget; if budget exists it buys polish (domain, RPC quota), never scope.
 17. **Submission: drafts only, founder submits.** No submission-tool calls, uploads, or registrations by the agent. Access-check every link logged-out before Gate 3.
+
+## Pinned versions (recorded T02 from generated manifests)
+
+- cardano-init 0.6.1 (generator)
+- Aiken compiler v1.1.24 (`on-chain/aiken.toml`), aiken-lang/stdlib v4.0.0
+- contracts-library-aiken v0.1.0 + @contracts-library/meshjs 0.2.0 (bump together)
+- @meshsdk/core 2.0.1, dotenv ^16.4.0
+- Yaci DevKit 0.12.0 (devnet), Node >=22 (22.14.0 locally)
+
+## Static hosting choice (T02)
+
+GitHub Pages on this repo (free, no separate account surface). The frontend build
+is published from `frontend/dist` at the end of the build (T17/T18). Hosted URL is
+optional in the final form; the one-command local run is the required path.

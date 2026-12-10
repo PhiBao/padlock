@@ -187,3 +187,4 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 ## Progress
 
 - T01 done: cardano-init generation is the first commit (679c42a); template just build/test green incl. devnet e2e (devnet run inside an isolated net namespace because host port 8080 is held by an unrelated local service). Public repo: https://github.com/PhiBao/padlock
+- T02 done: pinned versions recorded in DECISIONS.md (cardano-init 0.6.1, Aiken v1.1.24, contracts-library 0.2.0/v0.1.0, Mesh 2.0.1, Yaci 0.12.0); host = GitHub Pages; just frontend boots (static stub until T10).
