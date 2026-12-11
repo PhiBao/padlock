@@ -455,7 +455,10 @@ export class SaleContract {
       mintScript: "",
       policyId,
       saleScript,
-      saleAddress: saleUtxo.output.address,
+      saleAddress: this.builder.scriptAddress({
+        code: saleScript,
+        version: LANGUAGE_VERSION,
+      }),
       unit: tokenAsset.unit,
       vestingHash,
     };
