@@ -159,7 +159,12 @@ Preprod deployment (maintainers): fund the deployer + voter wallets, set
 
 ## Demo
 
-1. Start the frontend, paste a preprod Koios/Blockfrost key, Refresh.
+**Watch:** [`docs/demo.mp4`](docs/demo.mp4) — 79-second narrated walkthrough
+(title/problem/live sale/governance/proof). No key needed to watch; the
+hosted console ships with a free-tier Koios key so telemetry is live on
+load (rotate after the event).
+
+1. Start the frontend (or open the hosted URL — key baked in), click Refresh.
 2. Section 02 shows the rehearsal sale (sold/cap, deadline). The demo buyer
    wallet is allowlisted; other wallets create their own sale in section 01.
 3. Section 03 lists your vesting locks; claim what has vested.
