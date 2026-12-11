@@ -206,3 +206,4 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 - T18 done: favicon, 3 diagrams (architecture/flow/trust), full README.
 - T19 done: PITCH.pdf (2pp, profitability) committed; rehearsal flow = live preprod demo (buy->claim path in UI; governance cycle executed onchain).
 - T20 draft done: submission/SUBMISSION.md, QA.md, CHECKLIST.md in discovery build package. STOP at Gate 3 — nothing submitted.
+- Improvement loop (post-review): P0 correct-token sale redeployed (77dcb9a3) + demo buy + vesting claim on preprod; settle sum bug found + fixed (>= with regression test); 90-min settle demo completed on preprod (treasury +6,370,000 lovelace); live Voting proposal left onchain; narrated demo video docs/demo.mp4; Koios key baked for judges (frontend/.env.production later purged from git history + force-pushed at founder request — rotate key after event; key remains in public Pages bundle by design for judge testing). Final full just test EXIT:0.
