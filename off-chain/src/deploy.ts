@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
+import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
 import {
   applyParamsToScript,
   type BuiltTx,
@@ -93,7 +94,16 @@ async function main() {
   console.log("deployer", deployer.address);
   console.log("voter", voter.address);
 
-  const builder = new TxBuilder({ network, provider });
+  // Local evaluation: remote (Koios) evaluation is too slow under free-tier
+  // throttling — phase-bounded txs (tally) expired in mempool. Cost models
+  // still come from the provider so budgets match the ledger.
+  const evaluator = new OfflineEvaluatorScalus(
+    provider,
+    "preprod",
+    undefined,
+    await provider.fetchCostModels(),
+  );
+  const builder = new TxBuilder({ network, provider, evaluator });
 
   const chainTime = async (): Promise<number> => {
     // Authenticated provider path — the keyless /tip cache can be hours stale.
@@ -170,6 +180,7 @@ async function main() {
   const record = (k: string, v: unknown) => {
     (deployment.txs as Record<string, string>)[k] = String(v);
     deployment[k] = v;
+    console.log("STEP_OK", k, String(v).slice(0, 20));
   };
 
   // ---- 1. Genesis PAD mint (sale_token policy) to deployer + voter ----
@@ -220,7 +231,9 @@ async function main() {
     vote: 10n,
     execute: 10n,
   };
-  const timings = { draftLength: 60_000, votingLength: 60_000, tallyLength: 60_000 };
+  // 300s phases: Koios submit/indexing lag can eat a minute per tx; tight
+  // windows expire phase-bounded txs (tally) in the mempool.
+  const timings = { draftLength: 300_000, votingLength: 300_000, tallyLength: 300_000 };
   const settingsSeed = await firstPure(deployer.address);
   const scripts = deriveDaoScripts({
     stakeTokenPolicy: padPolicy,
@@ -394,6 +407,14 @@ async function main() {
     );
     datum = decodeProposalDatum(proposalUtxo.output.plutusData!);
 
+    {
+      const nowMs = await chainTime();
+      if (nowMs > phases.tallyEnd - 120_000) {
+        throw new Error(
+          `tally window closing too soon (now ${nowMs}, tallyEnd ${phases.tallyEnd}) — aborting cycle`,
+        );
+      }
+    }
     const tallyHash = await signSubmit(
       await builder.build(
         tallyTxParts(daoCtx, {
