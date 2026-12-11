@@ -66,3 +66,11 @@ deploy-preprod: _install
 # Resume deployment from landed steps (see src/deploy-resume.ts).
 deploy-resume: _install
     npx tsx src/deploy-resume.ts
+
+# Redeploy rehearsal sale from correct PAD supply + demo buy/claim (P0).
+redeploy-sale: _install
+    npx tsx src/redeploy-sale.ts
+
+# Short-deadline settle demo on preprod (background-safe, logs progress).
+settle-demo: _install
+    npx tsx src/settle-demo.ts

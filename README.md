@@ -7,16 +7,20 @@
 **Live app:** run `just frontend` (below) — or open the hosted URL from the
 deployment record once published.
 
-## Try it in 60 seconds
+## Try it in 60 seconds (stranger path — fresh wallet, no funds needed to look)
 
-1. `just frontend`, paste a free Koios (or Blockfrost) **preprod** key in the
-   top bar, click **Refresh** — telemetry shows the live sale, treasury, and
-   pause gate read from chain.
-2. Connect a CIP-30 testnet wallet (Eternl/NAMI/etc. on Preprod). Your
-   vesting positions and stake appear in sections 03–04.
-3. Create your own launch in section 01 (you are allowlisted automatically),
-   or buy in the rehearsal sale (section 02) if your wallet is the demo
-   wallet.
+1. `just frontend` (or the hosted URL above), paste a free Koios/Blockfrost
+   **preprod** key in the top bar, click **Refresh** — telemetry reads the
+   live sale, treasury, and pause gate from chain.
+2. Connect any CIP-30 testnet wallet (Eternl/NAMI/etc. on Preprod). Sections
+   03–05 show *your* positions; the rehearsal sale in §02 is allowlisted to
+   the deployment wallet, so buys there are disabled for other wallets —
+   that's by design, not a bug.
+3. **Your own launch (the real flow):** fill §01 (you're allowlisted
+   automatically), create the sale, then buy from the same wallet — your
+   allocation lands as a vesting lock you can claim in §03 as it vests.
+   Governance in §04 is the rehearsal DAO (PAD holders from the deployment);
+   new launches get their own DAO via the same modules (`off-chain/src/dao.ts`).
 
 ## Proof (preprod — filled by the deploy script)
 

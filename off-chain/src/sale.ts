@@ -72,6 +72,12 @@ export type SaleParams = {
   feeAddress: string;
   /** Allowlisted buyer payment key hashes (hex). */
   allowed: string[];
+  /**
+   * Expected launch-token policy (hex) when locking pre-minted supply.
+   * Pins derivation in saleScriptsFor — wallets can hold several tokens
+   * sharing the asset name, so the policy must not be guessed from them.
+   */
+  tokenPolicy?: string;
 };
 
 export type SaleScripts = {
@@ -424,9 +430,15 @@ export class SaleContract {
   private saleScriptsFor(saleUtxo: UTxO): SaleScripts {
     const p = this.params;
     const tokenNameHex = stringToHex(p.tokenName);
-    const tokenAsset = saleUtxo.output.amount.find(
-      (a) => a.unit.endsWith(tokenNameHex) && a.unit !== "lovelace",
-    );
+    const tokenAsset =
+      (this.params.tokenPolicy
+        ? saleUtxo.output.amount.find(
+            (a) => a.unit === this.params.tokenPolicy + tokenNameHex,
+          )
+        : undefined) ??
+      saleUtxo.output.amount.find(
+        (a) => a.unit.endsWith(tokenNameHex) && a.unit !== "lovelace",
+      );
     if (!tokenAsset) throw new Error("Sale UTxO carries no launch token");
     const policyId = tokenAsset.unit.slice(0, 56);
     const vestingHash = this.vestingHash();

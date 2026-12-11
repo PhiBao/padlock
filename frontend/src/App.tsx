@@ -218,6 +218,7 @@ export default function App() {
       feePkh: deserializeAddress(deployment.deployer).pubKeyHash!,
       feeAddress: deployment.deployer,
       allowed: [deserializeAddress(deployment.deployer).pubKeyHash!],
+      tokenPolicy: deployment.padPolicy,
     };
   }, [deployment, wallet]);
 
@@ -941,19 +942,44 @@ function GovernanceSection(props: {
   const [myStake, setMyStake] = useState<bigint>(0n);
   const [stakeAmt, setStakeAmt] = useState("200");
 
+  const [daoParams, setDaoParams] = useState<{
+    thresholds: { create: bigint; cosign: bigint; accept: bigint; vote: bigint; execute: bigint };
+    timings: { draftLength: number; votingLength: number; tallyLength: number };
+  } | null>(null);
+
   const ctx: DaoContext | null = useMemo(() => {
     if (!props.deployment || !props.daoScripts) return null;
     return {
       provider: props.provider,
       builder: new TxBuilder({ network: "preprod", provider: props.provider }),
       scripts: props.daoScripts,
-      thresholds: { create: 10n, cosign: 10n, accept: 10n, vote: 10n, execute: 10n },
-      timings: { draftLength: 60_000, votingLength: 60_000, tallyLength: 60_000 },
+      // Decoded live from the DAO Settings datum in load(); fallbacks match
+      // the deployed constants so first paint is already correct.
+      thresholds: daoParams?.thresholds ?? { create: 10n, cosign: 10n, accept: 10n, vote: 10n, execute: 10n },
+      timings: daoParams?.timings ?? { draftLength: 300_000, votingLength: 300_000, tallyLength: 300_000 },
     };
-  }, [props.deployment, props.daoScripts, props.provider]);
+  }, [props.deployment, props.daoScripts, props.provider, daoParams]);
 
   const load = useCallback(async () => {
     if (!props.deployment || !props.daoScripts) return;
+    try {
+      const sUtxos = await props.provider.fetchAddressUTxOs(
+        props.deployment.daoSettings.address,
+      );
+      const sUtxo = sUtxos.find((u) => u.output.plutusData);
+      if (sUtxo?.output.plutusData) {
+        const cur = decodeSettingsDatum(sUtxo.output.plutusData)
+          .current as { fields?: { fields?: unknown[] }[] };
+        const thr = (cur.fields?.[0]?.fields ?? []).map((v) => BigInt(v as bigint));
+        const tim = (cur.fields?.[1]?.fields ?? []).map((v) => Number(v as bigint));
+        if (thr.length === 5 && tim.length === 3) {
+          setDaoParams({
+            thresholds: { create: thr[0], cosign: thr[1], accept: thr[2], vote: thr[3], execute: thr[4] },
+            timings: { draftLength: tim[0], votingLength: tim[1], tallyLength: tim[2] },
+          });
+        }
+      }
+    } catch {}
     const pAddr = proposalScriptAddress(props.daoScripts.proposalScript, 0);
     const us = await props.provider.fetchAddressUTxOs(pAddr);
     const out: typeof proposals = [];
@@ -1108,9 +1134,17 @@ function GovernanceSection(props: {
               <h3>Live parameters</h3>
               <dl className="kv">
                 <dt>Thresholds (create/cosign/accept/vote/execute)</dt>
-                <dd>10 / 10 / 10 / 10 / 10 PAD</dd>
+                <dd>
+                  {daoParams
+                    ? `${daoParams.thresholds.create} / ${daoParams.thresholds.cosign} / ${daoParams.thresholds.accept} / ${daoParams.thresholds.vote} / ${daoParams.thresholds.execute} PAD (chain)`
+                    : "10 / 10 / 10 / 10 / 10 PAD (deployed constants)"}
+                </dd>
                 <dt>Phases</dt>
-                <dd>draft 60s · voting 60s · tally 60s (chain time)</dd>
+                <dd>
+                  {daoParams
+                    ? `draft ${daoParams.timings.draftLength / 1000}s · voting ${daoParams.timings.votingLength / 1000}s · tally ${daoParams.timings.tallyLength / 1000}s (chain time)`
+                    : "draft 300s · voting 300s · tally 300s (chain time)"}
+                </dd>
                 <dt>Effect</dt>
                 <dd>poll-effect applies protocol pause flip</dd>
                 <dt>Protocol</dt>
