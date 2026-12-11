@@ -124,19 +124,32 @@ async function main() {
   };
   const signSubmit = async (built: BuiltTx) => {
     await built.sign();
-    try {
-      await built.submit();
-    } catch (e) {
+    // Koios submit occasionally fails transiently (socket/connect) before
+    // the tx is accepted — resubmitting the same signed tx is safe then.
+    // If a retry reports "already included", the first attempt landed.
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const res = await fetch("https://preprod.koios.rest/api/v1/_submittx", {
-          method: "POST",
-          headers: { "Content-Type": "text/plain" },
-          body: built.signedTx ?? "",
-        });
-        console.log("SUBMIT_RAW", res.status, (await res.text()).slice(0, 800));
-      } catch {}
-      throw e;
+        await built.submit();
+        lastErr = undefined;
+        break;
+      } catch (e) {
+        const cause = JSON.stringify((e as { cause?: unknown })?.cause ?? e);
+        if (/already been included|All inputs are spent/i.test(cause)) {
+          lastErr = undefined;
+          break;
+        }
+        lastErr = e;
+        console.log(
+          "submit attempt",
+          attempt,
+          "failed, retrying:",
+          cause.slice(0, 200),
+        );
+        await wait(30_000 * attempt);
+      }
     }
+    if (lastErr) throw lastErr;
     await waitForTx(built.txHash);
     return built.txHash;
   };
@@ -313,17 +326,28 @@ async function main() {
     return { utxo: u, datum: decodeStakeDatum(u.output.plutusData!) };
   };
   const mkStake = async (who: typeof deployer, amount: bigint) => {
-    const seed = await firstPure(who.address);
-    const hash = await signSubmit(
-      await createStakePositionTx(daoCtx, {
-        wallet: who.wallet,
-        ownerPkh: who.pubKeyHash,
-        seedUtxo: seed,
-        stakeUnit: padUnit,
-        amount,
-      }),
-    );
-    return hash;
+    // Koios address-index lag can make the builder select inputs a pending
+    // tx already spent; rebuild fresh (new input selection) and retry.
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const seed = await firstPure(who.address);
+        return await signSubmit(
+          await createStakePositionTx(daoCtx, {
+            wallet: who.wallet,
+            ownerPkh: who.pubKeyHash,
+            seedUtxo: seed,
+            stakeUnit: padUnit,
+            amount,
+          }),
+        );
+      } catch (e) {
+        lastErr = e;
+        console.log("mkStake attempt", attempt, "rejected; retrying after pause");
+        await wait(45_000);
+      }
+    }
+    throw lastErr;
   };
   record("stakeDeployer", await mkStake(deployer, 200n));
   record("stakeVoter", await mkStake(voter, 200n));
@@ -344,6 +368,7 @@ async function main() {
       validUntil: validFrom + 900_000,
       stakeAmount: 200n,
     });
+    console.log("STEP createProposal building");
     const createHash = await signSubmit(
       await builder.build(parts, { payer: deployer.wallet }),
     );
@@ -354,6 +379,7 @@ async function main() {
     const proposalName = proposalId;
     const phases = proposalPhases(datum);
 
+    console.log("STEP acceptDraft building");
     const acceptHash = await signSubmit(
       await builder.build(
         acceptDraftTxParts(daoCtx, {
@@ -371,6 +397,7 @@ async function main() {
 
     const bStake = await stakeOf(voter);
     const voteNow = await chainTime();
+    console.log("STEP vote building");
     const voteHash = await signSubmit(
       await builder.build(
         voteTxParts(daoCtx, {
@@ -392,6 +419,7 @@ async function main() {
     );
 
     await waitUntil(phases.votingEnd + 5_000);
+    console.log("STEP endVoting building");
     const endVoteHash = await signSubmit(
       await builder.build(
         endVotingTxParts(daoCtx, {
@@ -415,6 +443,7 @@ async function main() {
         );
       }
     }
+    console.log("STEP tally building");
     const tallyHash = await signSubmit(
       await builder.build(
         tallyTxParts(daoCtx, {
@@ -654,7 +683,12 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e);
+  console.error(
+    "DEPLOY_FAILED",
+    e instanceof Error ? e.stack ?? e.message : JSON.stringify(e),
+    "CAUSE:",
+    JSON.stringify((e as { cause?: unknown })?.cause ?? null).slice(0, 900),
+  );
   process.exit(1);
 });
 
