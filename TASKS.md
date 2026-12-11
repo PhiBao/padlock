@@ -201,3 +201,8 @@ Critical path: T01 → T02 → T03 → T04 → T07/T08 → T09 → T11 → T13 �
 - T14 done: failure/empty/loading states, wrong-network guard, per-action errors with recovery hints.
 - T15 done: security review in spec/security.md (sale/DAO/treasury/frontend/deploy; accepted risks disclosed).
 - T16 done: decoder/display-math unit tests (sale datum, stake/proposal incl. tally votes, DAO settings); full gates green at T18.
+- T08 done: preprod deployment complete via deploy.ts + resume from landed steps (deployment.json written; treasury mint needed silent-drop resubmission). README proof table filled from deployment.json.
+- T17 done: design tokens recorded in DESIGN.md; visual check vs live deployment (empty/error states honest without key/wallet).
+- T18 done: favicon, 3 diagrams (architecture/flow/trust), full README.
+- T19 done: PITCH.pdf (2pp, profitability) committed; rehearsal flow = live preprod demo (buy->claim path in UI; governance cycle executed onchain).
+- T20 draft done: submission/SUBMISSION.md, QA.md, CHECKLIST.md in discovery build package. STOP at Gate 3 — nothing submitted.
