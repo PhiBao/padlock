@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
 import {
+  cancelParts,
   claimParts,
+  lockParts,
   type VestingDatum,
   vestingScript,
   vestingScriptAddress,
@@ -255,5 +257,67 @@ async function brewWallet(provider: YaciProvider) {
       vestingScriptAddress(0),
     );
     expect(treasuryUtxos.length).toBeGreaterThan(0);
+  }, 600_000);
+
+  it("locker recovers unclaimed vesting after recovery time (and not before)", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+    const seller = await brewWallet(provider);
+    const buyer = await brewWallet(provider);
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: [],
+      },
+      provider,
+    );
+    const t0 = await chainTime(provider);
+    const datum = {
+      beneficiary: { kind: "key", hash: buyer.pubKeyHash } as const,
+      locker: { kind: "key", hash: seller.pubKeyHash } as const,
+      vesting: [{ policyId: "", assetName: "", total: 5_000_000n }],
+      startTime: t0 - 10_000,
+      endTime: t0 + 30_000,
+      recoveryTime: t0 + 60_000,
+    };
+    const builder = new TxBuilder({ network, provider });
+    const lockPartsTx = lockParts({ datum, networkId: 0, minUtxoLovelace: 3_000_000n });
+    const lockBuilt = await builder.build(lockPartsTx, { payer: seller.wallet });
+    await lockBuilt.sign();
+    await lockBuilt.submit();
+    await waitForTx(provider, lockBuilt.txHash);
+    const lockUtxo = (await provider.fetchUTxOs(lockBuilt.txHash)).find(
+      (u) => u.output.plutusData !== undefined,
+    )!;
+    expect(lockUtxo).toBeDefined();
+
+    // Cancel before recovery: builder refuses (and the validator would too).
+    const beforeRecovery = await chainTime(provider);
+    expect(() =>
+      cancelParts({
+        vestingUtxo: lockUtxo,
+        datum,
+        validFrom: beforeRecovery,
+      }),
+    ).toThrow(/recoveryTime/);
+
+    // After recovery time the locker (seller key) recovers everything.
+    await waitUntil(provider, datum.recoveryTime + 5_000);
+    const cancelBuilt = await builder.build(
+      cancelParts({
+        vestingUtxo: lockUtxo,
+        datum,
+        validFrom: await chainTime(provider),
+      }),
+      { payer: seller.wallet },
+    );
+    await cancelBuilt.sign();
+    await cancelBuilt.submit();
+    await waitForTx(provider, cancelBuilt.txHash);
+    const remaining = (
+      await provider.fetchAddressUTxOs(vestingScriptAddress(0))
+    ).filter((u) => u.input.txHash === lockUtxo.input.txHash);
+    expect(remaining.length).toBe(0);
   }, 600_000);
 });
