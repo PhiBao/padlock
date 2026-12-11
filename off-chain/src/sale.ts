@@ -131,6 +131,8 @@ export type SaleContractInput = {
   params: SaleParams;
   /** Protocol Settings instance whose pause flag gates buys. */
   settings: SettingsRef;
+  /** Optional script evaluator (defaults to the provider's). */
+  evaluator?: { evaluateTx: (tx: string, additionalUtxos?: unknown[]) => Promise<unknown> };
 };
 
 export class SaleContract {
@@ -150,6 +152,7 @@ export class SaleContract {
     this.builder = new TxBuilder({
       network: input.network,
       provider: input.provider,
+      ...(input.evaluator ? { evaluator: input.evaluator as never } : {}),
     });
     if (bundledBlueprint === null) {
       throw new Error(

@@ -72,6 +72,17 @@ dispositions; accepted risks are disclosed in the README.
 - Settings apply before delay → library validator rejects (template suite).
 - Double-claim of vesting → UTxO consumed once (ledger).
 
+## Finding from preprod settle (fixed)
+
+Settle originally required seller-token sum `==` unsold amount. On preprod
+the seller's change output returned their own holdings of the same token to
+the seller address, inflating the sum and rejecting every settle (devnet
+missed it: fresh wallets hold no tokens). Fixed to `>=` in the validator
+(safe: excess can only be the seller's own payer-input tokens) with a
+regression unit test. Already-deployed sales keep the old script; they
+settle correctly when the payer change carries none of the sale token
+(the rehearsal sale's seller PAD was sunk to the voter wallet for this).
+
 ## Known weaknesses (named openly)
 
 1. Pre-audit beta library contracts (v0.x) — script hashes may change;

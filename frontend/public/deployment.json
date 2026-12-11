@@ -20,7 +20,11 @@
     "treasuryDeposit10": "27f98951990fafb6904e02fed42426a32c64119d2bbfc7c20233570918fa83e4",
     "saleCreate": "5fb8b3940653b7b66a9deeaf377520e22e4b3bbbeda25bd73998a01abae2a753",
     "saleDemoBuy": "5773e1ca0c7c368df49adef3c0f52d4f1a62f5eaa8ee7ddfda35e8efbe8565ed",
-    "vestingDemoClaim": "df64447fbd30f747866efff77ebdded8b97285454e114377f14dc94266835c0c"
+    "vestingDemoClaim": "df64447fbd30f747866efff77ebdded8b97285454e114377f14dc94266835c0c",
+    "settleDemoSettleRetry": "bff761163002451ce07acee37e0350065bee366cac21ba65559f3fa2cbdd9a6c",
+    "liveProposalCreate": "e6a013c6c445e5da5074d10a5301937ba57038bb463a766a1c1c648dac398fce",
+    "liveProposalAccept": "8765c422eb2bbbb1f0e7b670d8ca971a2809dfeb5be09ffd84c04a4b09dca655",
+    "liveProposalVote": "1666a9ce45f3d294f1741b6210a2c8c5c744558af656f02e6f8ca6922fed00d0"
   },
   "daoSettings": {
     "address": "addr_test1wrcqr5edgwpg4k877jllwmqla0ythpl08xr92l7xz32ahdgel805j",
@@ -114,5 +118,13 @@
       "outputIndex": 1,
       "txHash": "5773e1ca0c7c368df49adef3c0f52d4f1a62f5eaa8ee7ddfda35e8efbe8565ed"
     }
+  },
+  "settleDemo": {
+    "saleAddress": "addr_test1wqyjdnj8dv0hkp8per4r53d5dxutmvu8erwjmmc35w0ur7szf8npg",
+    "deadline": 1797020458000,
+    "sold": "10",
+    "treasuryDeltaLovelace": "6370000",
+    "settleTx": "bff761163002451ce07acee37e0350065bee366cac21ba65559f3fa2cbdd9a6c",
+    "sinkTx": "5c00072a170fd4b265d73d4c39aaf14f5b13f1d87bc5b73c5877d0ee0bb6c1b3"
   }
 }
