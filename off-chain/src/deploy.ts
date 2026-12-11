@@ -23,6 +23,7 @@ import {
   launchParts,
   settingsTypedScript,
   SETTINGS_TOKEN_NAME,
+  voteScriptAddress,
 } from "@contracts-library/meshjs";
 
 import {
@@ -95,13 +96,9 @@ async function main() {
   const builder = new TxBuilder({ network, provider });
 
   const chainTime = async (): Promise<number> => {
-    const res = await fetch("https://preprod.koios.rest/api/v1/tip", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    const [tip] = (await res.json()) as { block_time: number }[];
-    return tip.block_time * 1000;
+    // Authenticated provider path — the keyless /tip cache can be hours stale.
+    const block = await provider.fetchLatestBlock();
+    return Number(block.time) * 1000;
   };
   const waitUntil = async (t: number) => {
     while ((await chainTime()) < t) await wait(15_000);
@@ -328,15 +325,18 @@ async function main() {
       stakeDatum: aStake.datum,
       settingsUtxo,
       validFrom,
-      // 120s window: preprod slots are 20s, so the tx must survive
+      // 900s window: preprod slots are 1s but Koios indexing lag is minutes,
+      // so the tx must survive submission→inclusion delay (was 120s:
       // submission→inclusion delay (devnet's 5–20s windows expire here).
-      validUntil: validFrom + 120_000,
+      validUntil: validFrom + 900_000,
       stakeAmount: 200n,
     });
     const createHash = await signSubmit(
       await builder.build(parts, { payer: deployer.wallet }),
     );
-    let proposalUtxo = withData(await provider.fetchUTxOs(createHash));
+    let proposalUtxo = withData(
+      await utxosOf(builder.scriptAddress(scripts.proposalScript)),
+    );
     let datum = decodeProposalDatum(proposalUtxo.output.plutusData!);
     const proposalName = proposalId;
     const phases = proposalPhases(datum);
@@ -351,7 +351,9 @@ async function main() {
         { payer: deployer.wallet },
       ),
     );
-    proposalUtxo = withData(await provider.fetchUTxOs(acceptHash));
+    proposalUtxo = withData(
+      await utxosOf(builder.scriptAddress(scripts.proposalScript)),
+    );
     datum = decodeProposalDatum(proposalUtxo.output.plutusData!);
 
     const bStake = await stakeOf(voter);
@@ -372,7 +374,9 @@ async function main() {
         { payer: voter.wallet },
       ),
     );
-    const voteUtxo = withData(await provider.fetchUTxOs(voteHash));
+    const voteUtxo = withData(
+      await utxosOf(voteScriptAddress(scripts.voteScript, 0)),
+    );
 
     await waitUntil(phases.votingEnd + 5_000);
     const endVoteHash = await signSubmit(
@@ -385,7 +389,9 @@ async function main() {
         { payer: deployer.wallet },
       ),
     );
-    proposalUtxo = withData(await provider.fetchUTxOs(endVoteHash));
+    proposalUtxo = withData(
+      await utxosOf(builder.scriptAddress(scripts.proposalScript)),
+    );
     datum = decodeProposalDatum(proposalUtxo.output.plutusData!);
 
     const tallyHash = await signSubmit(
@@ -604,7 +610,9 @@ async function main() {
       feeBps: 200,
     },
   };
-  const saleUtxoNow = withData(await provider.fetchUTxOs(created.built.txHash));
+  const saleUtxoNow = withData(
+    await utxosOf(created.scripts.saleAddress),
+  );
   const buyBuilt = await sale.buy(
     saleUtxoNow,
     100n,

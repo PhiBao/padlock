@@ -22,21 +22,12 @@ export async function chainTimeMs(
   kind: ProviderKind,
   apiKey: string,
 ): Promise<number> {
-  if (kind === "koios") {
-    const res = await fetch("https://preprod.koios.rest/api/v1/tip", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    const [tip] = (await res.json()) as { block_time: number }[];
-    return tip.block_time * 1000;
-  }
-  const res = await fetch(
-    "https://cardano-preprod.blockfrost.io/api/v0/blocks/latest",
-    { headers: { project_id: apiKey } },
-  );
-  const block = (await res.json()) as { time: number };
-  return block.time * 1000;
+  // Authenticated provider path — keyless /tip caches can be hours stale.
+  const provider = makeProvider(kind, apiKey) as {
+    fetchLatestBlock: () => Promise<{ time: number }>;
+  };
+  const block = await provider.fetchLatestBlock();
+  return Number(block.time) * 1000;
 }
 
 export const explorerTx = (hash: string) =>
