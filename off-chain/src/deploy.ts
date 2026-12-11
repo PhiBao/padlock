@@ -193,7 +193,7 @@ async function main() {
   const record = (k: string, v: unknown) => {
     (deployment.txs as Record<string, string>)[k] = String(v);
     deployment[k] = v;
-    console.log("STEP_OK", k, String(v).slice(0, 20));
+    console.log("STEP_OK", k, String(v));
   };
 
   // ---- 1. Genesis PAD mint (sale_token policy) to deployer + voter ----

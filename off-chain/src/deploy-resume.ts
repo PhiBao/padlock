@@ -141,7 +141,13 @@ async function main() {
   // ---- Recover PAD policy from the deploy15 genesis tx outputs ----
   // (The wallet holds orphan PAD policies from failed runs; only the
   // genesis tx's 900_000-unit output identifies this deployment's token.)
-  const deployerTxs = await provider.fetchAddressTxs(deployer.address, { page: 1 });
+  const deployerTxs = (
+    await Promise.all(
+      [1, 2, 3, 4].map((page) =>
+        provider.fetchAddressTxs(deployer.address, { page }).catch(() => []),
+      ),
+    )
+  ).flat();
   const genesisTxInfo = (deployerTxs as unknown as { hash: string }[]).find((t) =>
     t.hash.startsWith(LANDED.genesisMint),
   );
@@ -170,7 +176,13 @@ async function main() {
     // seeds from historical deployer outputs (before the launch tx) and
     // verify by derivation: the right seed yields the launch output address
     // holding the settings NFT.
-    const txs = await provider.fetchAddressTxs(deployer.address, { page: 1 });
+    const txs = (
+      await Promise.all(
+        [1, 2, 3, 4].map((page) =>
+          provider.fetchAddressTxs(deployer.address, { page }).catch(() => []),
+        ),
+      )
+    ).flat();
     const list = txs as unknown as { hash: string }[];
     const launchIdx = list.findIndex((t) => t.hash.startsWith(launchTxPrefix));
     if (launchIdx < 0) throw new Error(`launch tx ${launchTxPrefix} not found in history`);
