@@ -82,9 +82,13 @@ export default function App() {
   const [providerKind, setProviderKind] = useState<ProviderKind>(
     () => (localStorage.getItem("padlock.provider") as ProviderKind) || "koios",
   );
-  const [apiKey, setApiKey] = useState(
-    () => localStorage.getItem("padlock.apikey") || "",
-  );
+  const [apiKey, setApiKey] = useState(() => {
+    const stored = localStorage.getItem("padlock.apikey") || "";
+    // Koios/Blockfrost keys are short; a long stored value is stale/corrupt
+    // (e.g. a pasted env line) — prefer the deployed key in that case.
+    if (stored && stored.length <= 80) return stored;
+    return import.meta.env.VITE_PREPROD_API_KEY || stored;
+  });
   const [deployment, setDeployment] = useState<Deployment | null>(null);
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [wallets, setWallets] = useState<{ name: string }[]>([]);
