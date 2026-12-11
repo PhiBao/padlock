@@ -49,15 +49,15 @@ for (const path of [".env.local", "../.env.local", "../.env"]) {
 
 // Landed deploy15 transactions (public chain data).
 const LANDED = {
-  genesisMint: "74385c9b8b4969d41f10",
-  daoSettingsLaunch: "5e936aab6adb89863223",
-  protocolSettingsLaunch: "ac2ad89de03bfdaef6b8",
-  walletConfigLaunch: "38a398a990a5b0721a20",
-  proposal1Create: "3b0464da1c45262d2653",
-  proposal1Tally: "d5dcbf6c25df5a48841f",
-  pollEffectRegister: "9ac377e763886580ce1a",
-  stakeDeployer: "8b919bc5dd9545628d4f",
-  stakeVoter: "26cb47eab39791ae524e",
+  genesisMint: "73ca9030349f7312ba1a65f263c33b05ffff563aa467fdfa9f1d6b3c446194c8",
+  daoSettingsLaunch: "efef0300e34750227256a278df44086ef4022aa9594dd6b702b7b3db4e929034",
+  protocolSettingsLaunch: "7229b5e306d92468e1e199b70401e93258508eca886bb91f1efa16b8bbe5d54a",
+  walletConfigLaunch: "dfb37d68f40e4b88735c0d37c0e51af62d3b4ae7333b453ce3d015e012b2b08e",
+  proposal1Create: "3466f379869e21ff5bc9e1b32d67f64373b0de2f3d18056356081ac432a63f08",
+  proposal1Tally: "903a5818eb95e7c1a5e88f70dd237925595779f5f1f9a15c75b3480a485af802",
+  pollEffectRegister: "a00e047f45b83bcaf222fd7f65dd8d049b64e556ef9b3498742b75bdf8d0c839",
+  stakeDeployer: "89100ad2861f1957a4c606ddca7db44efcfaf2101c2ca9a361d177317b2f6f2e",
+  stakeVoter: "13bac81203ee9617b4013cdc45630bac14e04be53d8d82c4bfd1d7bf1167407c",
 };
 // Full hashes are recovered below by matching prefixes is unnecessary:
 // Koios fetchUTxOs needs full hashes — they are in the deploy log file.
@@ -93,8 +93,8 @@ async function main() {
   const builder = new TxBuilder({ network: "preprod", provider, evaluator });
 
   const chainTime = async () => Number((await provider.fetchLatestBlock()).time) * 1000;
-  const waitForTx = async (hash: string) => {
-    for (let i = 0; i < 90; i++) {
+  const waitForTx = async (hash: string, maxPolls = 90) => {
+    for (let i = 0; i < maxPolls; i++) {
       try {
         if ((await provider.fetchUTxOs(hash)).length > 0) return;
       } catch {}
@@ -122,7 +122,20 @@ async function main() {
       }
     }
     if (lastErr) throw lastErr;
-    await waitForTx(built.txHash);
+    // Koios sometimes accepts then silently drops a tx. If it has not been
+    // indexed within ~3 minutes, resubmit the identical signed tx once.
+    try {
+      await waitForTx(built.txHash, 18);
+    } catch {
+      console.log("tx not indexed after 3m; resubmitting same signed tx");
+      try {
+        await built.submit();
+      } catch (e) {
+        const cause = JSON.stringify((e as { cause?: unknown })?.cause ?? e);
+        if (!/already been included|All inputs are spent/i.test(cause)) throw e;
+      }
+      await waitForTx(built.txHash);
+    }
     return built.txHash;
   };
   const utxosOf = (addr: string) => provider.fetchAddressUTxOs(addr);
@@ -138,21 +151,8 @@ async function main() {
     return us.reduce((b, u) => (lovelaceOf(u) > lovelaceOf(b) ? u : b), us[0]);
   };
 
-  // ---- Recover PAD policy from the deploy15 genesis tx outputs ----
-  // (The wallet holds orphan PAD policies from failed runs; only the
-  // genesis tx's 900_000-unit output identifies this deployment's token.)
-  const deployerTxs = (
-    await Promise.all(
-      [1, 2, 3, 4].map((page) =>
-        provider.fetchAddressTxs(deployer.address, { page }).catch(() => []),
-      ),
-    )
-  ).flat();
-  const genesisTxInfo = (deployerTxs as unknown as { hash: string }[]).find((t) =>
-    t.hash.startsWith(LANDED.genesisMint),
-  );
-  if (!genesisTxInfo) throw new Error("genesis tx not found in history");
-  const genesisOuts = await provider.fetchUTxOs(genesisTxInfo.hash);
+  // ---- Recover PAD policy from the deploy16 genesis tx outputs ----
+  const genesisOuts = await provider.fetchUTxOs(LANDED.genesisMint);
   const padAsset = genesisOuts
     .flatMap((u) => u.output.amount)
     .find((a) => a.unit !== "lovelace" && BigInt(a.quantity) === 900_000n);
@@ -168,36 +168,24 @@ async function main() {
   // the settings script params need the seed — recover by trial over the
   // launcher tx's inputs using fetchTxInfo.
   const recoverSettings = async (
-    launchTxPrefix: string,
+    launchTxHash: string,
     makeScript: (seedUtxo: { txHash: string; outputIndex: number }) => PlutusScript,
     _applyDelay: number,
   ) => {
-    // Koios tx_info omits inputs on this deployment, so enumerate candidate
-    // seeds from historical deployer outputs (before the launch tx) and
-    // verify by derivation: the right seed yields the launch output address
-    // holding the settings NFT.
-    const txs = (
-      await Promise.all(
-        [1, 2, 3, 4].map((page) =>
-          provider.fetchAddressTxs(deployer.address, { page }).catch(() => []),
-        ),
-      )
-    ).flat();
-    const list = txs as unknown as { hash: string }[];
-    const launchIdx = list.findIndex((t) => t.hash.startsWith(launchTxPrefix));
-    if (launchIdx < 0) throw new Error(`launch tx ${launchTxPrefix} not found in history`);
-    const launchHash = list[launchIdx].hash;
-    const launchOutputs = await provider.fetchUTxOs(launchHash);
+    // Koios history/tx_info are unreliable here; enumerate seed candidates
+    // from outputs of the landed deployment txs and verify by derivation
+    // (derived address must be among the launch tx's outputs).
+    const launchOutputs = await provider.fetchUTxOs(launchTxHash);
     const launchAddrs = new Set(launchOutputs.map((u) => u.output.address));
     const candidates: { txHash: string; outputIndex: number }[] = [];
-    for (let i = launchIdx - 1; i >= 0; i--) {
-      const outs = await provider.fetchUTxOs(list[i].hash).catch(() => [] as UTxO[]);
+    for (const h of Object.values(LANDED)) {
+      if (h === launchTxHash) continue;
+      const outs = await provider.fetchUTxOs(h).catch(() => [] as UTxO[]);
       for (const u of outs) {
         if (u.output.address === deployer.address) {
           candidates.push({ txHash: u.input.txHash, outputIndex: u.input.outputIndex });
         }
       }
-      if (candidates.length > 220) break;
     }
     for (const seedUtxo of candidates) {
       const script = makeScript(seedUtxo);
@@ -206,9 +194,9 @@ async function main() {
       if (!launchAddrs.has(addr)) continue;
       const us = await utxosOf(addr).catch(() => [] as UTxO[]);
       const u = us.find((x) => x.output.amount.some((a) => a.unit === policy + SETTINGS_TOKEN_NAME));
-      if (u) return { hash: launchHash, seedUtxo, policy, address: addr, utxo: u };
+      if (u) return { hash: launchTxHash, seedUtxo, policy, address: addr, utxo: u };
     }
-    throw new Error(`could not recover settings from ${launchTxPrefix}`);
+    throw new Error(`could not recover settings from ${launchTxHash.slice(0, 12)}`);
   };
 
   const daoRec = await recoverSettings(
