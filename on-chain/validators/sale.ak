@@ -187,12 +187,15 @@ validator sale(
           True
         }
         expect if input_tokens > 0 {
+          // >=, not ==: the seller's change output returns to the same
+          // address and may carry the seller's own tokens from payer inputs.
+          // Extra tokens here can only be the seller's own — never buyers'.
           tokens_to(
             tx.outputs,
             VerificationKey(seller_pkh),
             token_policy,
             token_name,
-          ) == input_tokens
+          ) >= input_tokens
         } else {
           True
         }
@@ -438,6 +441,46 @@ test success_settle_after_deadline() {
 
 test fail_settle_before_deadline() fail {
   run_settle(settle_tx([t_seller], t_deadline - 1))
+}
+
+
+test success_settle_with_seller_change_tokens() {
+  // Regression: seller's change output carries their own tokens (same
+  // credential) — settle must still pass via the >= sum check.
+  let tx =
+    Transaction {
+      ..settle_tx([t_seller], t_deadline + 1),
+      outputs: [
+        Output {
+          address: address_mod.from_script(t_treasury),
+          value: assets_mod.from_lovelace(24_500_000),
+          datum: NoDatum,
+          reference_script: None,
+        },
+        Output {
+          address: address_mod.from_verification_key(t_fee),
+          value: assets_mod.from_lovelace(500_000),
+          datum: NoDatum,
+          reference_script: None,
+        },
+        Output {
+          address: address_mod.from_verification_key(t_seller),
+          value: assets_mod.from_lovelace(2_000_000)
+            |> assets_mod.add(t_policy, t_name, 900),
+          datum: NoDatum,
+          reference_script: None,
+        },
+        // Change back to the seller carrying 5_000 of their own tokens.
+        Output {
+          address: address_mod.from_verification_key(t_seller),
+          value: assets_mod.from_lovelace(100_000_000)
+            |> assets_mod.add(t_policy, t_name, 5_000),
+          datum: NoDatum,
+          reference_script: None,
+        },
+      ],
+    }
+  run_settle(tx)
 }
 
 test fail_settle_by_non_seller() fail {

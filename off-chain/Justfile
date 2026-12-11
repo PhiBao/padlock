@@ -78,3 +78,7 @@ settle-demo: _install
 # Create a live Voting proposal on preprod (run in the final window).
 live-proposal: _install
     npx tsx src/live-proposal.ts
+
+# Retry-settle the settle-demo sale (brute-forces creation `now` window).
+settle-retry: _install
+    npx tsx src/settle-retry.ts

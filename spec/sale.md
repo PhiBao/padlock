@@ -26,7 +26,7 @@ script credential), fee recipient, beneficiary (buyer).
 - **Settle**: seller signature; lower bound ≥ deadline; no continuation
   output at the sale script; summed lovelace to the treasury ≥ proceeds −
   fee; summed lovelace to the fee key ≥ fee (`proceeds × fee_bps / 10000`);
-  summed unsold tokens to the seller == tokens remaining in the sale UTxO.
+  summed unsold tokens to the seller >= tokens remaining in the sale UTxO (the seller's change may carry additional own tokens; `>=` rather than `==` was a preprod-found fix — see spec/security.md).
 
 ## Invariants the builders enforce (ledger does not)
 
