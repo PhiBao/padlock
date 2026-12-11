@@ -74,3 +74,7 @@ redeploy-sale: _install
 # Short-deadline settle demo on preprod (background-safe, logs progress).
 settle-demo: _install
     npx tsx src/settle-demo.ts
+
+# Create a live Voting proposal on preprod (run in the final window).
+live-proposal: _install
+    npx tsx src/live-proposal.ts
