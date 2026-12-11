@@ -32,3 +32,6 @@ devnet/logs/
 devnet/yaci-cli.history
 yaci-cli.history
 logs/
+
+# Baked-key production env (recreated locally from off-chain/.env.local; never commit)
+frontend/.env.production
