@@ -1,0 +1,130 @@
+{
+  "network": "preprod",
+  "deployer": "addr_test1qqdr8uh0twe7lectxg0cv8ddea5rqy5n4y4djfr4tlcgewdtwdpndhwzgrsajwszf5djwt88n3daf33ppkyseqzvrchsw6qek6",
+  "voter": "addr_test1qqc3egy8fght5jysyn2xumqrvcwdynqu34tcly00lkekq922zvthpw93ullt9nxfscvzaecyq6yflagmfq4yztup8l2sf6vzys",
+  "padPolicy": "77dcb9a32a89eee0304bbde7b2c28e5fabd066afd1d19713df1e633f",
+  "padUnit": "77dcb9a32a89eee0304bbde7b2c28e5fabd066afd1d19713df1e633f504144",
+  "resumedFrom": {
+    "genesisMint": "73ca9030349f7312ba1a65f263c33b05ffff563aa467fdfa9f1d6b3c446194c8",
+    "daoSettingsLaunch": "efef0300e34750227256a278df44086ef4022aa9594dd6b702b7b3db4e929034",
+    "protocolSettingsLaunch": "7229b5e306d92468e1e199b70401e93258508eca886bb91f1efa16b8bbe5d54a",
+    "walletConfigLaunch": "dfb37d68f40e4b88735c0d37c0e51af62d3b4ae7333b453ce3d015e012b2b08e",
+    "proposal1Create": "3466f379869e21ff5bc9e1b32d67f64373b0de2f3d18056356081ac432a63f08",
+    "proposal1Tally": "903a5818eb95e7c1a5e88f70dd237925595779f5f1f9a15c75b3480a485af802",
+    "pollEffectRegister": "a00e047f45b83bcaf222fd7f65dd8d049b64e556ef9b3498742b75bdf8d0c839",
+    "stakeDeployer": "89100ad2861f1957a4c606ddca7db44efcfaf2101c2ca9a361d177317b2f6f2e",
+    "stakeVoter": "13bac81203ee9617b4013cdc45630bac14e04be53d8d82c4bfd1d7bf1167407c"
+  },
+  "txs": {
+    "treasuryMint": "24b02b4b8b9af6c34d98cf0f7989cb6bcee55ed8028785779da594c1a06ceee5",
+    "treasuryDeposit10": "27f98951990fafb6904e02fed42426a32c64119d2bbfc7c20233570918fa83e4",
+    "saleCreate": "5fb8b3940653b7b66a9deeaf377520e22e4b3bbbeda25bd73998a01abae2a753",
+    "saleDemoBuy": "5773e1ca0c7c368df49adef3c0f52d4f1a62f5eaa8ee7ddfda35e8efbe8565ed",
+    "vestingDemoClaim": "df64447fbd30f747866efff77ebdded8b97285454e114377f14dc94266835c0c",
+    "settleDemoSettleRetry": "bff761163002451ce07acee37e0350065bee366cac21ba65559f3fa2cbdd9a6c",
+    "liveProposalCreate": "e6a013c6c445e5da5074d10a5301937ba57038bb463a766a1c1c648dac398fce",
+    "liveProposalAccept": "8765c422eb2bbbb1f0e7b670d8ca971a2809dfeb5be09ffd84c04a4b09dca655",
+    "liveProposalVote": "1666a9ce45f3d294f1741b6210a2c8c5c744558af656f02e6f8ca6922fed00d0"
+  },
+  "daoSettings": {
+    "address": "addr_test1wrcqr5edgwpg4k877jllwmqla0ythpl08xr92l7xz32ahdgel805j",
+    "policyId": "f001d32d43828ad8fef4bff76c1febc8bb87ef3986557fc61455dbb5",
+    "seedUtxo": {
+      "txHash": "73ca9030349f7312ba1a65f263c33b05ffff563aa467fdfa9f1d6b3c446194c8",
+      "outputIndex": 2
+    },
+    "proposerPkh": "1a33f2ef5bb3efe70b321f861dadcf68301293a92ad924755ff08cb9",
+    "applyDelay": 60000,
+    "stakeValidator": "30e5912c8cbfecace5f77e61f624591ce730c507990bb98ab5b42b45",
+    "proposalValidator": "f1f6ecd7809d37fb4e3c41be882e30b9ad9629a15d939a052a7942c0",
+    "voteValidator": "ed6229b7c872d1eeecaf92d5ef60414ef21f9c675fefc63e9d0a1c82",
+    "pollEffectHash": "51e254aafd2ad40c2b43844e31eebb37248b3f56271a692cb6b5ed1d",
+    "launchTx": "efef0300e34750227256a278df44086ef4022aa9594dd6b702b7b3db4e929034"
+  },
+  "protocolSettings": {
+    "address": "addr_test1wpxvg5cksualnfddgqttqrrqx4hmaqv7e8ua87hctxjhgcc3vfakn",
+    "policyId": "4cc45316873bf9a5ad4016b00c60356fbe819ec9f9d3faf859a57463",
+    "seedUtxo": {
+      "txHash": "903a5818eb95e7c1a5e88f70dd237925595779f5f1f9a15c75b3480a485af802",
+      "outputIndex": 2
+    },
+    "proposerPkh": "1a33f2ef5bb3efe70b321f861dadcf68301293a92ad924755ff08cb9",
+    "applyDelay": 60000,
+    "launchTx": "7229b5e306d92468e1e199b70401e93258508eca886bb91f1efa16b8bbe5d54a"
+  },
+  "protocolSettingsUtxo": {
+    "outputIndex": 0,
+    "txHash": "7229b5e306d92468e1e199b70401e93258508eca886bb91f1efa16b8bbe5d54a"
+  },
+  "walletConfigSettings": {
+    "address": "addr_test1wqqy8jytsju2khprml7mlvcfkd6yrg6un42629a07ru5sscj8usy6",
+    "policyId": "0043c88b84b8ab5c23dffdbfb309b37441a35c9d55a517aff0f94843",
+    "seedUtxo": {
+      "txHash": "7229b5e306d92468e1e199b70401e93258508eca886bb91f1efa16b8bbe5d54a",
+      "outputIndex": 1
+    },
+    "proposerPkh": "1a33f2ef5bb3efe70b321f861dadcf68301293a92ad924755ff08cb9",
+    "config": {
+      "members": [
+        "1a33f2ef5bb3efe70b321f861dadcf68301293a92ad924755ff08cb9",
+        "311ca0874a2eba489024d46e6c03661cd24c1c8d578f91effdb36015"
+      ],
+      "threshold": 1
+    },
+    "launchTx": "dfb37d68f40e4b88735c0d37c0e51af62d3b4ae7333b453ce3d015e012b2b08e"
+  },
+  "treasury": {
+    "address": "addr_test1wq4cket9a7hx5tth0ta4d8p6qz0fltecysklft9csgq67ugarqkd3",
+    "walletHash": "2b8b6565efae6a2d777afb569c3a009e9faf38242df4acb88201af71",
+    "limitHash": "e29ae21a94baa4ab29720a64526b5dd035866ca3c5451052ec49e668",
+    "walletSeed": {
+      "outputIndex": 1,
+      "txHash": "dfb37d68f40e4b88735c0d37c0e51af62d3b4ae7333b453ce3d015e012b2b08e"
+    },
+    "adminPkh": "1a33f2ef5bb3efe70b321f861dadcf68301293a92ad924755ff08cb9",
+    "walletTokenNameHex": "7472656173757279",
+    "spendingLimit": 2000000
+  },
+  "treasuryMint": "24b02b4b8b9af6c34d98cf0f7989cb6bcee55ed8028785779da594c1a06ceee5",
+  "treasuryDeposit10": "27f98951990fafb6904e02fed42426a32c64119d2bbfc7c20233570918fa83e4",
+  "treasuryUtxo": {
+    "outputIndex": 0,
+    "txHash": "27f98951990fafb6904e02fed42426a32c64119d2bbfc7c20233570918fa83e4"
+  },
+  "saleCreate": "020b3e564280a7dde4174709dfeb6c3f17a156cc162edb349fbc49615f49ae0e",
+  "sale": {
+    "address": "addr_test1wq0dckzr3q2y3vkfevhygh5j3drg5a5xwrfzgrgq8wg4ukcc7ngvf",
+    "policyId": "77dcb9a32a89eee0304bbde7b2c28e5fabd066afd1d19713df1e633f",
+    "saleScriptHash": "1edc5843881448b2c9cb2e445e928b468a768670d2240d003b915e5b",
+    "params": {
+      "tokenName": "PAD",
+      "totalSupply": "1000000",
+      "priceLovelace": "150000",
+      "cap": "100000",
+      "deadline": 1797619217000,
+      "vestingStart": 1796928017000,
+      "vestingEnd": 1799606417000,
+      "vestingRecovery": 1800211217000,
+      "feeBps": 200
+    }
+  },
+  "saleDemoBuy": "d02a8222ec8f5e0784c2a796ede80a9dcba3f565154b2996ae9a7df6756dd73e",
+  "saleRedeployed": {
+    "note": "Previous sale (wrong token policy from orphan genesis) superseded by correct PAD sale; old sale address retained in git history.",
+    "createTx": "5fb8b3940653b7b66a9deeaf377520e22e4b3bbbeda25bd73998a01abae2a753",
+    "buyTx": "5773e1ca0c7c368df49adef3c0f52d4f1a62f5eaa8ee7ddfda35e8efbe8565ed",
+    "claimTx": "df64447fbd30f747866efff77ebdded8b97285454e114377f14dc94266835c0c",
+    "lockUtxo": {
+      "outputIndex": 1,
+      "txHash": "5773e1ca0c7c368df49adef3c0f52d4f1a62f5eaa8ee7ddfda35e8efbe8565ed"
+    }
+  },
+  "settleDemo": {
+    "saleAddress": "addr_test1wqyjdnj8dv0hkp8per4r53d5dxutmvu8erwjmmc35w0ur7szf8npg",
+    "deadline": 1797020458000,
+    "sold": "10",
+    "treasuryDeltaLovelace": "6370000",
+    "settleTx": "bff761163002451ce07acee37e0350065bee366cac21ba65559f3fa2cbdd9a6c",
+    "sinkTx": "5c00072a170fd4b265d73d4c39aaf14f5b13f1d87bc5b73c5877d0ee0bb6c1b3"
+  }
+}
