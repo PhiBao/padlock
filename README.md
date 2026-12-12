@@ -9,18 +9,21 @@ deployment record once published.
 
 ## Try it in 60 seconds (stranger path — fresh wallet, no funds needed to look)
 
-1. `just frontend` (or the hosted URL above), paste a free Koios/Blockfrost
-   **preprod** key in the top bar, click **Refresh** — telemetry reads the
-   live sale, treasury, and pause gate from chain.
-2. Connect any CIP-30 testnet wallet (Eternl/NAMI/etc. on Preprod). Sections
-   03–05 show *your* positions; the rehearsal sale in §02 is allowlisted to
-   the deployment wallet, so buys there are disabled for other wallets —
-   that's by design, not a bug.
-3. **Your own launch (the real flow):** fill §01 (you're allowlisted
-   automatically), create the sale, then buy from the same wallet — your
-   allocation lands as a vesting lock you can claim in §03 as it vests.
-   Governance in §04 is the rehearsal DAO (PAD holders from the deployment);
-   new launches get their own DAO via the same modules (`off-chain/src/dao.ts`).
+1. `just frontend` (or the hosted URL above) — you land on **Discover**: the
+   live PAD sale as a featured card, with price, progress, and a buy box.
+   A free-tier Koios key is baked into the hosted build, so stats are live
+   on load (Network menu lets you swap in your own Koios/Blockfrost key).
+2. Connect any CIP-30 testnet wallet (Eternl/NAMI/etc. on Preprod) and buy
+   straight from the card or the token page. The rehearsal sale is
+   allowlisted to the deployment wallet, so buys there are disabled for
+   other wallets — that's by design, not a bug.
+3. **Your own launch (the real flow):** open **Launch token**, fill the
+   terms (you're allowlisted automatically), create the sale — it appears
+   on Discover immediately, saved in your browser. Buy from the same
+   wallet; your allocation lands as a vesting lock you claim in
+   **Portfolio** as it vests. **Governance** is the rehearsal DAO (PAD
+   holders from the deployment); new launches get their own DAO via the
+   same modules (`off-chain/src/dao.ts`).
 
 ## Proof (preprod — filled by the deploy script)
 
@@ -67,11 +70,13 @@ No refunds, no IOUs, no offchain allocation ledger to trust.
 
 ## User experience
 
-- **First action:** fill the launch manifest (section 01) — supply, price,
-  cap, deadline, vesting length, allowlist. Terms are immutable once created.
-- **Activation moment:** the sale UTxO locks supply; the address is in your
-  creation transaction.
-- **Primary workflow:** launch → buy (atomic vesting lock) → claim as the
+- **First action:** land on Discover, connect a wallet, buy from the card.
+  Pages are separated by job — Discover (browse/buy) · token pages ·
+  Launch · Portfolio (claim) · Governance · Treasury.
+- **Activation moment:** the buy confirms and the vesting lock appears in
+  Portfolio; for launchers, the created sale appears on Discover and
+  opens its own token page.
+- **Primary workflow:** discover → buy (atomic vesting lock) → claim as the
   schedule vests → stake claimed tokens → propose/vote → execute (the poll
   effect applies protocol changes in its closing transaction).
 - **Differentiator:** sale proceeds settle to a policy-bound smart-wallet
@@ -100,7 +105,7 @@ No refunds, no IOUs, no offchain allocation ledger to trust.
 
   | Contract | Job in Padlock | Where |
   | --- | --- | --- |
-  | Linear vesting | Every allocation lock/claim/recovery | `off-chain/src/sale.ts` (buy), frontend §03 |
+  | Linear vesting | Every allocation lock/claim/recovery | `off-chain/src/sale.ts` (buy), frontend Portfolio page |
   | Settings (DAO) | Thresholds/timings for governance | `off-chain/src/dao.ts` |
   | Settings (protocol) | Pause gate read by the sale validator; applier = poll effect | `on-chain/lib/protocol_settings.ak`, `on-chain/validators/sale.ak` |
   | DAO (stake/proposal/vote) | Pause-flip governance lifecycle | `off-chain/src/dao.ts` |
@@ -164,13 +169,15 @@ Preprod deployment (maintainers): fund the deployer + voter wallets, set
 hosted console ships with a free-tier Koios key so telemetry is live on
 load (rotate after the event).
 
-1. Start the frontend (or open the hosted URL — key baked in), click Refresh.
-2. Section 02 shows the rehearsal sale (sold/cap, deadline). The demo buyer
-   wallet is allowlisted; other wallets create their own sale in section 01.
-3. Section 03 lists your vesting locks; claim what has vested.
-4. Section 04: stake PAD, propose a pause flip, accept → vote → tally →
+1. Start the frontend (or open the hosted URL — key baked in). Discover
+   shows the rehearsal sale (sold/cap, deadline, buy box). The demo buyer
+   wallet is allowlisted; other wallets create their own sale on the
+   Launch page — it appears on Discover right away.
+2. Open the token page to buy with full terms and the vesting schedule.
+3. Portfolio lists your vesting locks; claim what has vested.
+4. Governance: stake PAD, propose a pause flip, accept → vote → tally →
    execute (closing tx applies the flip).
-5. Section 05: treasury balance + policy; members can spend ≤ 2 ADA/tx.
+5. Treasury: balance + policy; members can spend ≤ 2 ADA/tx.
 
 ## Verification
 

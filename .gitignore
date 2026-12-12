@@ -9,10 +9,10 @@ dist/
 node_modules/
 
 # Environment
+.env
 .env.local
-# The off-chain secrets file (MNEMONIC). The root .env is the shared
-# connection seam and is committed.
 off-chain/.env
+# Root .env is the local connection seam; keep it untracked.
 
 # IDE
 .idea/
