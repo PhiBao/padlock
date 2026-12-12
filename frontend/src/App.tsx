@@ -78,6 +78,139 @@ const Mark = () => (
   </svg>
 );
 
+// ------------------------------------------------------------------ listings
+
+/** A sale created from this browser, persisted so it lists on Discover. */
+type StoredSale = {
+  tokenName: string;
+  saleAddress: string;
+  policyId: string;
+  unit: string;
+  txHash: string;
+  totalSupply: string;
+  cap: string;
+  priceLovelace: string;
+  deadline: number;
+  vestingStart: number;
+  vestingEnd: number;
+  vestingRecovery: number;
+  feeBps: number;
+  sellerPkh: string;
+  sellerAddress: string;
+  feePkh: string;
+  feeAddress: string;
+  allowed: string[];
+};
+
+type SaleListing = StoredSale & {
+  id: string;
+  source: "deployment" | "created";
+};
+
+type SaleState = { utxo: UTxO | null; sold: bigint | null };
+
+type Route =
+  | { name: "discover" }
+  | { name: "token"; id: string }
+  | { name: "launch" }
+  | { name: "portfolio" }
+  | { name: "governance" }
+  | { name: "treasury" };
+
+function parseRoute(hash: string): Route {
+  const raw = hash.replace(/^#\/?/, "");
+  if (raw === "launch") return { name: "launch" };
+  if (raw === "portfolio") return { name: "portfolio" };
+  if (raw === "governance") return { name: "governance" };
+  if (raw === "treasury") return { name: "treasury" };
+  if (raw.startsWith("token/")) {
+    try {
+      return { name: "token", id: decodeURIComponent(raw.slice("token/".length)) };
+    } catch {
+      return { name: "discover" };
+    }
+  }
+  return { name: "discover" };
+}
+
+function loadCreatedSales(): StoredSale[] {
+  try {
+    const raw = localStorage.getItem("padlock.createdSales");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is StoredSale =>
+        !!s &&
+        typeof s === "object" &&
+        typeof (s as StoredSale).saleAddress === "string" &&
+        typeof (s as StoredSale).tokenName === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function deploymentListing(d: Deployment): SaleListing {
+  const p = d.sale.params;
+  const deployerPkh = deserializeAddress(d.deployer).pubKeyHash!;
+  return {
+    id: "pad",
+    source: "deployment",
+    tokenName: p.tokenName,
+    saleAddress: d.sale.address,
+    policyId: d.padPolicy,
+    unit: d.padUnit,
+    txHash: "",
+    totalSupply: p.totalSupply,
+    cap: p.cap,
+    priceLovelace: p.priceLovelace,
+    deadline: p.deadline,
+    vestingStart: p.vestingStart,
+    vestingEnd: p.vestingEnd,
+    vestingRecovery: p.vestingRecovery,
+    feeBps: p.feeBps,
+    sellerPkh: deployerPkh,
+    sellerAddress: d.deployer,
+    feePkh: deployerPkh,
+    feeAddress: d.deployer,
+    allowed: [deployerPkh],
+  };
+}
+
+const fmtInt = (n: bigint): string => n.toLocaleString("en-US");
+
+function saleProgress(l: SaleListing, sold: bigint | null): number {
+  const cap = BigInt(l.cap);
+  if (sold === null || cap <= 0n) return 0;
+  return Math.min(100, Number((sold * 1000n) / cap) / 10);
+}
+
+function isSaleEnded(
+  l: SaleListing,
+  sold: bigint | null,
+  chainNow: number | null,
+): boolean {
+  if (sold !== null && sold >= BigInt(l.cap)) return true;
+  return chainNow !== null && chainNow > l.deadline;
+}
+
+function endsInLabel(l: SaleListing, chainNow: number | null): string {
+  if (chainNow === null) return "—";
+  const diff = l.deadline - chainNow;
+  if (diff <= 0) return `ended ${fmtTime(l.deadline)}`;
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 60) return `${mins}m left`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `${hours}h left`;
+  return `${Math.floor(hours / 24)}d left`;
+}
+
+function vestingDaysLabel(l: SaleListing): string {
+  const days = Math.round((l.vestingEnd - l.vestingStart) / 86_400_000);
+  return `${days}d`;
+}
+
 export default function App() {
   const [providerKind, setProviderKind] = useState<ProviderKind>(
     () => (localStorage.getItem("padlock.provider") as ProviderKind) || "koios",
@@ -110,6 +243,9 @@ export default function App() {
   const [paused, setPaused] = useState<boolean | null>(null);
   const [treasuryBal, setTreasuryBal] = useState<bigint | null>(null);
   const [chainNow, setChainNow] = useState<number | null>(null);
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const [createdSales, setCreatedSales] = useState<StoredSale[]>(loadCreatedSales);
+  const [createdStates, setCreatedStates] = useState<Record<string, SaleState>>({});
 
   useEffect(() => {
     void loadDeployment().then(setDeployment);
@@ -117,6 +253,21 @@ export default function App() {
       .then((w) => setWallets(w.map((x) => ({ name: x.name }))))
       .catch(() => setWallets([]));
   }, []);
+
+  useEffect(() => {
+    const onHash = () => {
+      setRoute(parseRoute(window.location.hash));
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("padlock.createdSales", JSON.stringify(createdSales));
+    } catch {}
+  }, [createdSales]);
 
   const refresh = useCallback(async () => {
     if (!deployment) return;
@@ -147,12 +298,28 @@ export default function App() {
       setTreasuryBal(
         tUtxos.reduce((s, u) => s + lovelaceOf(u), 0n),
       );
+      // Browser-created sales: best-effort per sale so one stale listing
+      // never blocks the deployment read above.
+      for (const s of createdSales) {
+        try {
+          const cu = await findSaleUtxo(provider, s.saleAddress);
+          setCreatedStates((prev) => ({
+            ...prev,
+            [s.saleAddress]: {
+              utxo: cu ?? null,
+              sold: cu?.output.plutusData
+                ? decodeSaleDatum(cu.output.plutusData).sold
+                : null,
+            },
+          }));
+        } catch {}
+      }
     } catch (e) {
       setError(
         `Chain read failed (${providerKind}). Paste a provider key above, then refresh. ${String(e).slice(0, 160)}`,
       );
     }
-  }, [deployment, provider, providerKind, nowMs]);
+  }, [deployment, provider, providerKind, nowMs, createdSales]);
 
   useEffect(() => {
     void refresh();
@@ -277,55 +444,169 @@ export default function App() {
       ? Number((saleSold * 1000n) / BigInt(deployment.sale.params.cap)) / 10
       : 0;
 
+  const listings: SaleListing[] = useMemo(() => {
+    const base: SaleListing[] = deployment ? [deploymentListing(deployment)] : [];
+    const created: SaleListing[] = createdSales
+      .filter((s) => s.saleAddress !== deployment?.sale.address)
+      .map((s) => ({ ...s, id: s.saleAddress, source: "created" as const }));
+    return [...base, ...created];
+  }, [deployment, createdSales]);
+
+  const createdContracts = useMemo<Record<string, SaleContract>>(() => {
+    if (!deployment || !wallet) return {};
+    const out: Record<string, SaleContract> = {};
+    for (const s of createdSales) {
+      try {
+        out[s.saleAddress] = new SaleContract({
+          provider,
+          network: "preprod",
+          wallet: wallet.wallet,
+          settings: {
+            policyId: deployment.protocolSettings.policyId,
+            tokenName: SETTINGS_TOKEN_NAME,
+            address: deployment.protocolSettings.address,
+          },
+          params: {
+            tokenName: s.tokenName,
+            totalSupply: BigInt(s.totalSupply),
+            priceLovelace: BigInt(s.priceLovelace),
+            cap: BigInt(s.cap),
+            deadline: s.deadline,
+            sellerPkh: s.sellerPkh,
+            sellerAddress: s.sellerAddress,
+            treasuryHash: deployment.treasury.walletHash,
+            treasuryAddress: deployment.treasury.address,
+            vestingStart: s.vestingStart,
+            vestingEnd: s.vestingEnd,
+            vestingRecovery: s.vestingRecovery,
+            feeBps: s.feeBps,
+            feePkh: s.feePkh,
+            feeAddress: s.feeAddress,
+            allowed: s.allowed,
+            tokenPolicy: s.policyId,
+          },
+        });
+      } catch {}
+    }
+    return out;
+  }, [createdSales, deployment, wallet, provider]);
+
+  const resolveSale = useCallback(
+    (l: SaleListing): ResolvedSale => {
+      if (l.source === "deployment") {
+        return { contract: demoSale, saleUtxo, sold: saleSold };
+      }
+      const st = createdStates[l.saleAddress];
+      return {
+        contract: createdContracts[l.saleAddress] ?? null,
+        saleUtxo: st?.utxo ?? null,
+        sold: st?.sold ?? null,
+      };
+    },
+    [demoSale, saleUtxo, saleSold, createdStates, createdContracts],
+  );
+
+  const handleCreatedSale = useCallback((sale: StoredSale) => {
+    setCreatedSales((prev) => [
+      sale,
+      ...prev.filter((s) => s.saleAddress !== sale.saleAddress),
+    ].slice(0, 24));
+    window.location.hash = `#/token/${encodeURIComponent(sale.saleAddress)}`;
+  }, []);
+
+  const activeListing =
+    route.name === "token"
+      ? listings.find((l) => l.id === route.id) ?? null
+      : null;
+  const activeResolved: ResolvedSale = activeListing
+    ? resolveSale(activeListing)
+    : { contract: null, saleUtxo: null, sold: null };
+  const routeKey =
+    route.name === "token" ? `token:${route.id}` : route.name;
+
   return (
     <div className="console">
       <header className="topbar">
-        <div className="brand">
+        <a className="brand" href="#/" aria-label="Padlock home">
           <Mark />
-          <div>
-            <div className="brand-name">PADLOCK</div>
-            <div className="brand-sub">
-              Launch your Cardano token, vest every allocation, govern the
-              treasury — in minutes.
-            </div>
-          </div>
-        </div>
+          <span>
+            <span className="brand-name">PADLOCK</span>
+            <span className="brand-sub">
+              Launch · Buy · Vest — Cardano tokens in minutes
+            </span>
+          </span>
+        </a>
+        <nav className="main-nav" aria-label="Padlock pages">
+          <a
+            href="#/"
+            className={route.name === "discover" || route.name === "token" ? "active" : ""}
+          >
+            Discover
+          </a>
+          <a href="#/launch" className={route.name === "launch" ? "active" : ""}>
+            Launch token
+          </a>
+          <a href="#/portfolio" className={route.name === "portfolio" ? "active" : ""}>
+            Portfolio
+          </a>
+          <a href="#/governance" className={route.name === "governance" ? "active" : ""}>
+            Governance
+          </a>
+          <a href="#/treasury" className={route.name === "treasury" ? "active" : ""}>
+            Treasury
+          </a>
+        </nav>
         <div className="topbar-right">
           <span className={`beacon ${paused ? "paused" : ""}`}>
             <span className="dot" />
             {paused === null
-              ? "PREPROD · STATE UNKNOWN"
+              ? "Preprod · …"
               : paused
-                ? "PREPROD · PAUSED"
-                : "PREPROD · LIVE"}
+                ? "Preprod · Paused"
+                : "Preprod · Live"}
           </span>
-          <div className="provider-bar">
-            <select
-              aria-label="Provider"
-              value={providerKind}
-              onChange={(e) => {
-                setProviderKind(e.target.value as ProviderKind);
-                localStorage.setItem("padlock.provider", e.target.value);
-              }}
-            >
-              <option value="koios">Koios</option>
-              <option value="blockfrost">Blockfrost</option>
-            </select>
-            <input
-              type="password"
-              placeholder="Preprod provider key"
-              value={apiKey}
-              onChange={(e) => {
-                setApiKey(e.target.value);
-                localStorage.setItem("padlock.apikey", e.target.value);
-              }}
-            />
-            <button className="ghost" onClick={() => void refresh()}>
-              Refresh
-            </button>
-          </div>
+          <details className="network-menu">
+            <summary>Network</summary>
+            <div className="network-panel">
+              <label className="field">
+                <span>Chain data provider</span>
+                <select
+                  aria-label="Provider"
+                  value={providerKind}
+                  onChange={(e) => {
+                    setProviderKind(e.target.value as ProviderKind);
+                    localStorage.setItem("padlock.provider", e.target.value);
+                  }}
+                >
+                  <option value="koios">Koios</option>
+                  <option value="blockfrost">Blockfrost</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Preprod provider key</span>
+                <input
+                  type="password"
+                  placeholder="Paste your provider key"
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    localStorage.setItem("padlock.apikey", e.target.value);
+                  }}
+                />
+              </label>
+              <p className="hint">
+                Reads chain state through your provider. Keys stay in this
+                browser and only go to the provider you choose.
+              </p>
+              <div className="btnrow">
+                <button className="ghost" onClick={() => void refresh()}>
+                  Refresh chain state
+                </button>
+              </div>
+            </div>
+          </details>
           {wallet ? (
-            <span className="beacon">
+            <span className="beacon wallet-chip" title={wallet.address}>
               <span className="dot" />
               {wallet.name} · {shortHash(wallet.pubKeyHash)}
             </span>
@@ -333,14 +614,14 @@ export default function App() {
             wallets.map((w) => (
               <button
                 key={w.name}
-                className="ghost"
+                className="act wallet-connect"
                 onClick={() => void connect(w.name)}
               >
-                Connect {w.name}
+                Connect {wallets.length === 1 ? "wallet" : w.name}
               </button>
             ))
           ) : (
-            <span className="beacon">NO CIP-30 WALLET FOUND</span>
+            <span className="beacon">No CIP-30 wallet found</span>
           )}
         </div>
       </header>
@@ -356,117 +637,114 @@ export default function App() {
         </div>
       )}
 
-      <div className="telemetry">
-        <div className="tele-cell">
-          <div className="tele-label">Demo sale · sold</div>
-          <div className="tele-value">
-            {saleSold !== null ? saleSold.toString() : "—"}
-            <small> / {deployment?.sale.params.cap ?? "—"} PAD</small>
-          </div>
-          <div className="meter">
-            <div style={{ width: `${Math.min(100, soldPct)}%` }} />
-          </div>
-        </div>
-        <div className="tele-cell">
-          <div className="tele-label">Treasury balance</div>
-          <div className="tele-value">
-            {treasuryBal !== null ? `${fmtAda(treasuryBal)}` : "—"}
-            <small> tADA</small>
-          </div>
-          <div className="small faint" style={{ marginTop: 8 }}>
-            spend limit {deployment ? fmtAda(BigInt(deployment.treasury.spendingLimit)) : "—"} ADA / tx
-          </div>
-        </div>
-        <div className="tele-cell">
-          <div className="tele-label">Protocol pause gate</div>
-          <div className="tele-value">
-            {paused === null ? "unknown" : paused ? "PAUSED" : "LIVE"}
-          </div>
-          <div className="small faint" style={{ marginTop: 8 }}>
-            buys blocked while paused · settle never blocked
-          </div>
-        </div>
-        <div className="tele-cell">
-          <div className="tele-label">Chain time</div>
-          <div className="tele-value small mono" style={{ fontSize: 15 }}>
-            {chainNow ? fmtTime(chainNow) : "—"}
-          </div>
-          <div className="small faint" style={{ marginTop: 8 }}>
-            money actions use chain time, never your clock
-          </div>
-        </div>
-      </div>
-
       {!deployment && (
         <div className="empty">
-          <b style={{ color: "var(--paper)" }}>No deployment loaded.</b>{" "}
-          This console reads <span className="mono">deployment.json</span>{" "}
-          (written by the preprod deploy script). Until it exists, every
-          section shows its honest empty state — nothing here is mocked.
+          <b style={{ color: "var(--paper)" }}>Deployment record not loaded.</b>{" "}
+          Padlock reads <span className="mono">deployment.json</span> (written
+          by the preprod deploy script). Sale listings appear on Discover as
+          soon as it loads — nothing here is mocked.
         </div>
       )}
 
-      <LaunchSection
-        wallet={wallet}
-        busy={busy}
-        run={run}
-        signSubmit={signSubmit}
-        provider={provider}
-        deployment={deployment}
-        nowMs={nowMs}
-      />
-      <SaleSection
-        deployment={deployment}
-        wallet={wallet}
-        sale={demoSale}
-        saleUtxo={saleUtxo}
-        saleSold={saleSold}
-        chainNow={chainNow}
-        busy={busy}
-        run={run}
-        signSubmit={signSubmit}
-        nowMs={nowMs}
-      />
-      <VestingSection
-        wallet={wallet}
-        provider={provider}
-        busy={busy}
-        run={run}
-        signSubmit={signSubmit}
-        nowMs={nowMs}
-      />
-      <GovernanceSection
-        deployment={deployment}
-        wallet={wallet}
-        provider={provider}
-        daoScripts={daoScripts}
-        paused={paused}
-        busy={busy}
-        run={run}
-        signSubmit={signSubmit}
-        nowMs={nowMs}
-        refresh={refresh}
-      />
-      <TreasurySection
-        deployment={deployment}
-        wallet={wallet}
-        provider={provider}
-        scripts={treasuryScripts}
-        busy={busy}
-        run={run}
-        signSubmit={signSubmit}
-        nowMs={nowMs}
-      />
+      <main key={routeKey}>
+        {route.name === "discover" && (
+          <DiscoverPage
+            deployment={deployment}
+            listings={listings}
+            resolve={resolveSale}
+            wallet={wallet}
+            wallets={wallets}
+            connect={(name) => void connect(name)}
+            chainNow={chainNow}
+            paused={paused}
+            treasuryBal={treasuryBal}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            nowMs={nowMs}
+            refresh={refresh}
+          />
+        )}
+        {route.name === "token" && (
+          <TokenPage
+            deployment={deployment}
+            listing={activeListing}
+            contract={activeResolved.contract}
+            saleUtxo={activeResolved.saleUtxo}
+            sold={activeResolved.sold}
+            wallet={wallet}
+            wallets={wallets}
+            connect={(name) => void connect(name)}
+            chainNow={chainNow}
+            paused={paused}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            nowMs={nowMs}
+            refresh={refresh}
+          />
+        )}
+        {route.name === "launch" && (
+          <LaunchSection
+            wallet={wallet}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            provider={provider}
+            deployment={deployment}
+            nowMs={nowMs}
+            onCreated={handleCreatedSale}
+          />
+        )}
+        {route.name === "portfolio" && (
+          <VestingSection
+            wallet={wallet}
+            provider={provider}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            nowMs={nowMs}
+          />
+        )}
+        {route.name === "governance" && (
+          <GovernanceSection
+            deployment={deployment}
+            wallet={wallet}
+            provider={provider}
+            daoScripts={daoScripts}
+            paused={paused}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            nowMs={nowMs}
+            refresh={refresh}
+          />
+        )}
+        {route.name === "treasury" && (
+          <TreasurySection
+            deployment={deployment}
+            wallet={wallet}
+            provider={provider}
+            scripts={treasuryScripts}
+            busy={busy}
+            run={run}
+            signSubmit={signSubmit}
+            nowMs={nowMs}
+          />
+        )}
+      </main>
 
       <footer className="foot">
         Padlock routes every preprod action through the contracts built in
         this repo and by contracts-library (beta, pre-audit). Amounts marked
         “projected” are computed locally; only confirmed UTxOs are shown as
-        state. Keys you paste stay in this browser (localStorage) and are
+        state. Sales you launch are saved in this browser so they appear on
+        Discover. Keys you paste stay in this browser (localStorage) and are
         never sent anywhere except your chosen provider.
       </footer>
     </div>
   );
+
 }
 
 // ------------------------------------------------------------------ sections
@@ -491,6 +769,7 @@ function LaunchSection(props: {
   provider: ReturnType<typeof makeProvider>;
   deployment: Deployment | null;
   nowMs: () => Promise<number>;
+  onCreated?: (sale: StoredSale) => void;
 }) {
   const [tokenName, setTokenName] = useState("PAD2");
   const [supply, setSupply] = useState("1000000");
@@ -551,8 +830,28 @@ function LaunchSection(props: {
       });
       const { built, scripts } = await contract.createSale();
       const hash = await props.signSubmit(built, "Sale created");
-      void hash;
-      void scripts;
+      props.onCreated?.({
+        tokenName,
+        saleAddress: scripts.saleAddress,
+        policyId: scripts.policyId,
+        unit: scripts.unit,
+        txHash: hash,
+        totalSupply: BigInt(supply).toString(),
+        cap: BigInt(cap).toString(),
+        priceLovelace: BigInt(
+          Math.round(Number(priceAda) * 1_000_000),
+        ).toString(),
+        deadline,
+        vestingStart,
+        vestingEnd,
+        vestingRecovery: vestingEnd + 7 * 86_400_000,
+        feeBps: 200,
+        sellerPkh: props.wallet.pubKeyHash,
+        sellerAddress: props.wallet.address,
+        feePkh: props.wallet.pubKeyHash,
+        feeAddress: props.wallet.address,
+        allowed: [props.wallet.pubKeyHash, ...extra],
+      });
     });
 
   const priceLov = Math.round(Number(priceAda || "0") * 1_000_000);
@@ -562,9 +861,9 @@ function LaunchSection(props: {
   return (
     <section className="flow">
       <SectionHead
-        n="01"
-        title="Launch manifest"
-        lede="Mint a fixed supply and lock it into a capped fixed-price sale. Buyers pay in ADA; allocations land as linear vesting locks in the same transaction. Proceeds settle to the DAO-governed treasury, minus a 2% launch fee."
+        n="Launch"
+        title="Launch your token"
+        lede="Mint a fixed supply and lock it into a capped fixed-price sale. Buyers pay in ADA; allocations land as linear vesting locks in the same transaction. Proceeds settle to the DAO-governed treasury, minus a 2% launch fee. Your sale appears on Discover immediately."
       />
       <div className="grid-2">
         <div className="card">
@@ -651,35 +950,47 @@ function LaunchSection(props: {
   );
 }
 
-function SaleSection(props: {
-  deployment: Deployment | null;
-  wallet: WalletInfo | null;
-  sale: SaleContract | null;
+// ------------------------------------------------------------------ buy panel
+
+type BuyPanelProps = {
+  listing: SaleListing;
+  contract: SaleContract | null;
   saleUtxo: UTxO | null;
-  saleSold: bigint | null;
+  sold: bigint | null;
+  wallet: WalletInfo | null;
+  wallets: { name: string }[];
+  connect: (name: string) => void;
   chainNow: number | null;
+  paused: boolean | null;
   busy: string | null;
   run: (label: string, fn: () => Promise<void>) => Promise<void>;
   signSubmit: (built: { tx: string }, label: string) => Promise<string>;
   nowMs: () => Promise<number>;
-}) {
-  const [amount, setAmount] = useState("100");
-  const d = props.deployment;
-  const p = d?.sale.params;
-  const price = p ? BigInt(p.priceLovelace) : 0n;
-  const amt = BigInt(amount || "0");
+  refresh: () => Promise<void>;
+  variant: "compact" | "detail";
+};
+
+function BuyPanel(props: BuyPanelProps) {
+  const { listing } = props;
+  const cap = BigInt(listing.cap);
+  const [amount, setAmount] = useState(() => (cap < 100n ? cap.toString() : "100"));
+  const digits = amount.replace(/[^0-9]/g, "");
+  const amt = digits ? BigInt(digits) : 0n;
+  const price = BigInt(listing.priceLovelace);
   const cost = price * amt;
-  const allowed =
-    d && props.wallet
-      ? deserializeAddress(d.deployer).pubKeyHash === props.wallet.pubKeyHash
-      : false;
-  const ended = p && props.chainNow ? props.chainNow > p.deadline : false;
+  const remaining = props.sold !== null ? cap - props.sold : cap;
+  const overCap = amt > remaining;
+  const allowed = props.wallet
+    ? listing.allowed.includes(props.wallet.pubKeyHash)
+    : false;
+  const ended = isSaleEnded(listing, props.sold, props.chainNow);
+  const pausedNow = props.paused === true;
 
   const buy = () =>
     props.run("Buy allocation", async () => {
-      if (!props.sale || !props.saleUtxo || !props.wallet)
+      if (!props.contract || !props.saleUtxo || !props.wallet)
         throw new Error("Sale state unavailable — refresh, then retry.");
-      const built = await props.sale.buy(
+      const built = await props.contract.buy(
         props.saleUtxo,
         amt,
         props.wallet.wallet,
@@ -689,91 +1000,596 @@ function SaleSection(props: {
       await props.signSubmit(built, "Buy confirmed");
     });
 
+  const reason = !props.wallet
+    ? "Connect a Preprod wallet to buy. Your allocation is locked into vesting in the same transaction."
+    : ended
+      ? "This sale has ended — buys are closed."
+      : pausedNow
+        ? "Buys are paused by governance right now."
+        : !allowed
+          ? "This sale is allowlisted. Only listed wallets can buy — launch your own token to open a sale to your community."
+          : !props.saleUtxo
+            ? "Sale state unavailable right now. Refresh to reload it from chain."
+            : overCap
+              ? `Only ${fmtInt(remaining)} ${listing.tokenName} left at this price.`
+              : "Payment and vesting lock land in the same transaction — or the transaction fails.";
+
   return (
-    <section className="flow">
-      <SectionHead
-        n="02"
-        title="Sale board"
-        lede="The deployed rehearsal sale. Buys are allowlist-gated onchain and blocked while the protocol is paused — try creating your own launch above for a self-serve sale."
-      />
-      {!d ? (
-        <div className="empty">No deployment loaded.</div>
+    <div className={`buy-panel ${props.variant}`}>
+      <label className="field">
+        <span>Amount ({listing.tokenName})</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ""))}
+          aria-label={`Amount of ${listing.tokenName} to buy`}
+        />
+      </label>
+      {props.variant === "detail" ? (
+        <dl className="kv">
+          <dt>Cost (projected)</dt>
+          <dd>{fmtAda(cost)} ADA</dd>
+          <dt>You receive</dt>
+          <dd>{fmtInt(amt)} {listing.tokenName} in linear vesting</dd>
+          <dt>Remaining</dt>
+          <dd>{fmtInt(remaining)} {listing.tokenName}</dd>
+          <dt>Allowlisted</dt>
+          <dd>
+            {props.wallet
+              ? allowed
+                ? "yes"
+                : "no"
+              : "connect wallet"}
+          </dd>
+        </dl>
       ) : (
-        <div className="grid-2">
-          <div className="card">
-            <h3>
-              PAD rehearsal sale{" "}
-              <span className="chip gold">{ended ? "SETTLED / EXPIRED" : "LIVE"}</span>
-            </h3>
-            <dl className="kv">
-              <dt>Sale address</dt>
-              <dd>
-                <a href={explorerAddress(d.sale.address)} target="_blank" rel="noreferrer">
-                  {shortHash(d.sale.address)}
-                </a>
-              </dd>
-              <dt>Token policy</dt>
-              <dd>{shortHash(d.padPolicy)}</dd>
-              <dt>Price</dt>
-              <dd>{p ? `${fmtAda(BigInt(p.priceLovelace))} ADA` : "—"} / PAD</dd>
-              <dt>Sold (confirmed)</dt>
-              <dd>{props.saleSold?.toString() ?? "—"} / {p?.cap}</dd>
-              <dt>Deadline</dt>
-              <dd>{p ? fmtTime(p.deadline) : "—"}</dd>
-            </dl>
-            <div className="meter" style={{ marginTop: 16 }}>
-              <div
-                style={{
-                  width: `${p && props.saleSold !== null ? Math.min(100, Number((props.saleSold * 100n) / BigInt(p.cap))) : 0}%`,
-                }}
-              />
-            </div>
+        <div className="buy-panel-cost">
+          <span>{fmtAda(cost)} ADA</span>
+          <span className="muted">· vests linearly</span>
+        </div>
+      )}
+      {!props.wallet && props.wallets.length > 0 ? (
+        <div className="btnrow">
+          {props.wallets.map((w) => (
+            <button
+              key={w.name}
+              className={props.wallets.length === 1 ? "act" : "ghost"}
+              onClick={() => props.connect(w.name)}
+            >
+              Connect {props.wallets.length === 1 ? "wallet" : w.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="btnrow">
+          <button
+            className="act"
+            disabled={
+              !props.wallet ||
+              !props.contract ||
+              !props.saleUtxo ||
+              !allowed ||
+              ended ||
+              pausedNow ||
+              overCap ||
+              props.busy !== null ||
+              amt <= 0n
+            }
+            onClick={() => void buy()}
+          >
+            {props.busy === "Buy allocation" ? <span className="spin" /> : null}{" "}
+            {props.wallet
+              ? `Buy ${fmtInt(amt)} ${listing.tokenName}`
+              : "Install a wallet to buy"}
+          </button>
+        </div>
+      )}
+      <p className="buy-panel-reason">{reason}</p>
+      {!props.saleUtxo && props.wallet && (
+        <button className="ghost buy-panel-refresh" onClick={() => void props.refresh()}>
+          Refresh sale state
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ token cards
+
+function TokenCard(props: {
+  listing: SaleListing;
+  sold: bigint | null;
+  ended: boolean;
+  paused: boolean | null;
+  footer: React.ReactNode;
+}) {
+  const { listing, sold } = props;
+  const cap = BigInt(listing.cap);
+  const pct = saleProgress(listing, sold);
+  const raised =
+    sold !== null ? BigInt(listing.priceLovelace) * sold : null;
+  return (
+    <article className="token-card">
+      <div className="token-card-head">
+        <div className="token-avatar" aria-hidden>
+          {listing.tokenName.slice(0, 2).toUpperCase()}
+        </div>
+        <div className="token-card-title">
+          <h3>{listing.tokenName}</h3>
+          <p>{listing.source === "deployment" ? "Padlock genesis sale · Preprod" : "Community launch · Preprod"}</p>
+        </div>
+        <span className={`chip ${props.ended ? "" : props.paused ? "red" : "gold"}`}>
+          {props.ended ? "Ended" : props.paused ? "Paused" : "Live"}
+        </span>
+      </div>
+      <div className="token-price">
+        <span>{fmtAda(BigInt(listing.priceLovelace))} ADA</span>
+        <small>per token · fixed price</small>
+      </div>
+      <div className="meter token-meter">
+        <div style={{ width: `${pct}%` }} />
+      </div>
+      <div className="token-stats">
+        <div>
+          <span>Sold</span>
+          <b>{sold !== null ? fmtInt(sold) : "—"} / {fmtInt(cap)}</b>
+        </div>
+        <div>
+          <span>Raised¹</span>
+          <b>{raised !== null ? `${fmtAda(raised)} ADA` : "—"}</b>
+        </div>
+        <div>
+          <span>Ends</span>
+          <b>{fmtTime(listing.deadline)}</b>
+        </div>
+        <div>
+          <span>Vesting</span>
+          <b>{vestingDaysLabel(listing)} linear</b>
+        </div>
+      </div>
+      {props.footer}
+    </article>
+  );
+}
+
+type ResolvedSale = {
+  contract: SaleContract | null;
+  saleUtxo: UTxO | null;
+  sold: bigint | null;
+};
+
+function DiscoverPage(props: {
+  deployment: Deployment | null;
+  listings: SaleListing[];
+  resolve: (l: SaleListing) => ResolvedSale;
+  wallet: WalletInfo | null;
+  wallets: { name: string }[];
+  connect: (name: string) => void;
+  chainNow: number | null;
+  paused: boolean | null;
+  treasuryBal: bigint | null;
+  busy: string | null;
+  run: BuyPanelProps["run"];
+  signSubmit: BuyPanelProps["signSubmit"];
+  nowMs: BuyPanelProps["nowMs"];
+  refresh: BuyPanelProps["refresh"];
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "live" | "ended">("all");
+  const featured =
+    props.listings.find((l) => l.source === "deployment") ?? props.listings[0];
+  const liveCount = props.listings.filter(
+    (l) => !isSaleEnded(l, props.resolve(l).sold, props.chainNow),
+  ).length;
+  const totalSold = props.listings.reduce(
+    (s, l) => s + (props.resolve(l).sold ?? 0n),
+    0n,
+  );
+  const filtered = props.listings.filter((l) => {
+    const ended = isSaleEnded(l, props.resolve(l).sold, props.chainNow);
+    if (filter === "live" && ended) return false;
+    if (filter === "ended" && !ended) return false;
+    return l.tokenName.toLowerCase().includes(query.trim().toLowerCase());
+  });
+
+  const buyProps = (l: SaleListing): BuyPanelProps => ({
+    listing: l,
+    ...props.resolve(l),
+    wallet: props.wallet,
+    wallets: props.wallets,
+    connect: props.connect,
+    chainNow: props.chainNow,
+    paused: props.paused,
+    busy: props.busy,
+    run: props.run,
+    signSubmit: props.signSubmit,
+    nowMs: props.nowMs,
+    refresh: props.refresh,
+    variant: "compact",
+  });
+
+  return (
+    <div className="page">
+      <section className="hero">
+        <div className="hero-copy">
+          <span className="eyebrow">Cardano Preprod · Live launchpad</span>
+          <h1>Discover launches. Buy in ADA. Vesting is built in.</h1>
+          <p>
+            Browse fixed-price token sales, connect your wallet, and buy
+            straight from the card. Every purchase creates your linear
+            vesting lock in the same transaction — no IOUs, no refund
+            roulette, proceeds settle to a DAO-governed treasury.
+          </p>
+          <div className="cta-row">
+            <button
+              className="act"
+              onClick={() =>
+                document
+                  .getElementById("tokens")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              Browse tokens
+            </button>
+            <a className="btn-link-ghost" href="#/launch">
+              Launch your token →
+            </a>
           </div>
-          <div className="card">
-            <h3>Buy an allocation</h3>
-            <p className="hint">
-              You receive a linear-vesting lock in the same transaction —
-              claimable as the schedule vests. This rehearsal sale is
-              allowlisted to the deployment wallet.
-            </p>
-            <label className="field">
-              <span>Amount (PAD tokens)</span>
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </label>
-            <dl className="kv">
-              <dt>Cost (projected)</dt>
-              <dd>{fmtAda(cost)} ADA</dd>
-              <dt>You receive</dt>
-              <dd>{amt.toString()} PAD locked in vesting</dd>
-              <dt>Allowlisted</dt>
-              <dd>{props.wallet ? (allowed ? "yes" : "no — launch your own sale above") : "connect wallet"}</dd>
-            </dl>
-            <div className="btnrow">
-              <button
-                className="act"
-                disabled={
-                  !props.wallet ||
-                  !allowed ||
-                  ended ||
-                  props.busy !== null ||
-                  amt <= 0n
-                }
-                onClick={() => void buy()}
-              >
-                {props.busy === "Buy allocation" ? <span className="spin" /> : null}{" "}
-                Buy {amt.toString()} PAD
-              </button>
+          <div className="hero-stats">
+            <div>
+              <span>Live sales</span>
+              <b>{liveCount}</b>
+            </div>
+            <div>
+              <span>Tokens sold</span>
+              <b>{fmtInt(totalSold)}</b>
+            </div>
+            <div>
+              <span>Treasury</span>
+              <b>
+                {props.treasuryBal !== null
+                  ? `${fmtAda(props.treasuryBal)} tADA`
+                  : "—"}
+              </b>
+            </div>
+            <div>
+              <span>Protocol gate</span>
+              <b>{props.paused === null ? "unknown" : props.paused ? "Paused" : "Live"}</b>
             </div>
           </div>
         </div>
-      )}
-    </section>
+        <div className="featured-wrap">
+          <span className="featured-label">Featured sale</span>
+          {featured ? (
+            <TokenCard
+              listing={featured}
+              sold={props.resolve(featured).sold}
+              ended={isSaleEnded(featured, props.resolve(featured).sold, props.chainNow)}
+              paused={props.paused}
+              footer={
+                <>
+                  <BuyPanel {...buyProps(featured)} />
+                  <a
+                    className="view-sale-link"
+                    href={`#/token/${encodeURIComponent(featured.id)}`}
+                  >
+                    View sale details →
+                  </a>
+                </>
+              }
+            />
+          ) : (
+            <div className="empty">
+              No sales loaded yet. The featured launch appears here as soon as
+              the deployment record loads.
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section id="tokens" className="tokens-section">
+        <div className="section-bar">
+          <div>
+            <h2>Tokens on Padlock</h2>
+            <p className="muted">
+              Fixed-price sales with onchain vesting for every allocation.
+            </p>
+          </div>
+          <a className="btn-link-ghost" href="#/launch">
+            + Launch a token
+          </a>
+        </div>
+        <div className="discover-tools">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tokens…"
+            aria-label="Search tokens"
+          />
+          <div className="filter-tabs" role="tablist" aria-label="Filter sales">
+            {(["all", "live", "ended"] as const).map((f) => (
+              <button
+                key={f}
+                role="tab"
+                aria-selected={filter === f}
+                className={`filter-tab ${filter === f ? "active" : ""}`}
+                onClick={() => setFilter(f)}
+              >
+                {f === "all" ? "All" : f === "live" ? "Live now" : "Ended"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {!props.deployment ? (
+          <div className="empty">
+            No deployment loaded. This page reads{" "}
+            <span className="mono">deployment.json</span> written by the
+            preprod deploy script — sale listings appear here automatically.
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="empty">
+            No tokens match. Try another search — or be the first to launch
+            one. <a href="#/launch">Launch a token →</a>
+          </div>
+        ) : (
+          <div className="token-grid">
+            {filtered.map((l) => {
+              const r = props.resolve(l);
+              return (
+                <TokenCard
+                  key={l.id}
+                  listing={l}
+                  sold={r.sold}
+                  ended={isSaleEnded(l, r.sold, props.chainNow)}
+                  paused={props.paused}
+                  footer={
+                    <>
+                      <BuyPanel {...buyProps(l)} />
+                      <a
+                        className="view-sale-link"
+                        href={`#/token/${encodeURIComponent(l.id)}`}
+                      >
+                        View sale details →
+                      </a>
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+        <p className="fine-print">
+          ¹ Raised is projected from confirmed sold amounts × fixed price.
+          Only onchain UTxO state is shown as fact.
+        </p>
+      </section>
+
+      <section className="how-section">
+        <h2>How Padlock works</h2>
+        <div className="steps-row">
+          <div className="step-card">
+            <span className="step-num">1</span>
+            <h3>Discover &amp; connect</h3>
+            <p>
+              Browse live sales on Preprod and connect a testnet wallet.
+              Prices, caps, and deadlines are fixed in the sale contract —
+              what you see is what settles.
+            </p>
+          </div>
+          <div className="step-card">
+            <span className="step-num">2</span>
+            <h3>Buy — vesting is atomic</h3>
+            <p>
+              Your ADA payment and your linear vesting lock are created in
+              one transaction. If either part fails, the whole buy fails.
+              No allocation ledger to trust.
+            </p>
+            <a href="#tokens">See live sales ↑</a>
+          </div>
+          <div className="step-card">
+            <span className="step-num">3</span>
+            <h3>Claim, stake, govern</h3>
+            <p>
+              Claim tokens as they vest from your Portfolio, stake PAD to
+              vote on protocol changes, and watch proceeds sit in the
+              policy-bound treasury.
+            </p>
+            <a href="#/portfolio">Open portfolio →</a>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
+
+// ------------------------------------------------------------------ token page
+
+function TokenPage(props: {
+  deployment: Deployment | null;
+  listing: SaleListing | null;
+  contract: SaleContract | null;
+  saleUtxo: UTxO | null;
+  sold: bigint | null;
+  wallet: WalletInfo | null;
+  wallets: { name: string }[];
+  connect: (name: string) => void;
+  chainNow: number | null;
+  paused: boolean | null;
+  busy: string | null;
+  run: BuyPanelProps["run"];
+  signSubmit: BuyPanelProps["signSubmit"];
+  nowMs: BuyPanelProps["nowMs"];
+  refresh: BuyPanelProps["refresh"];
+}) {
+  const l = props.listing;
+  if (!l) {
+    return (
+      <div className="page">
+        <div className="empty">
+          Sale not found on this device. It may have been created in another
+          browser — sales you launch here are saved locally and listed on{" "}
+          <a href="#/">Discover</a>.
+        </div>
+      </div>
+    );
+  }
+  const cap = BigInt(l.cap);
+  const sold = props.sold;
+  const pct = saleProgress(l, sold);
+  const ended = isSaleEnded(l, sold, props.chainNow);
+  const raised = sold !== null ? BigInt(l.priceLovelace) * sold : null;
+  const vestPct =
+    props.chainNow !== null && l.vestingEnd > l.vestingStart
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            ((props.chainNow - l.vestingStart) * 100) /
+              (l.vestingEnd - l.vestingStart),
+          ),
+        )
+      : 0;
+  return (
+    <div className="page">
+      <a className="back-link" href="#/">
+        ← All tokens
+      </a>
+      <div className="token-page-head">
+        <div className="token-avatar lg" aria-hidden>
+          {l.tokenName.slice(0, 2).toUpperCase()}
+        </div>
+        <div>
+          <h1>
+            {l.tokenName}{" "}
+            <span className={`chip ${ended ? "" : props.paused ? "red" : "gold"}`}>
+              {ended ? "Ended" : props.paused ? "Paused" : "Live"}
+            </span>
+          </h1>
+          <p className="muted">
+            Fixed-price sale · linear vesting · proceeds to the Padlock
+            treasury (minus {l.feeBps / 100}% launch fee at settle)
+          </p>
+        </div>
+        <div className="token-page-price">
+          <b>{fmtAda(BigInt(l.priceLovelace))} ADA</b>
+          <span>per token</span>
+        </div>
+      </div>
+
+      <div className="token-layout">
+        <div className="token-main">
+          <section className="card">
+            <h3>Sale progress</h3>
+            <div className="meter token-meter">
+              <div style={{ width: `${pct}%` }} />
+            </div>
+            <dl className="kv">
+              <dt>Sold (confirmed)</dt>
+              <dd>
+                {sold !== null ? fmtInt(sold) : "—"} / {fmtInt(cap)}{" "}
+                {l.tokenName}
+              </dd>
+              <dt>Raised (projected)</dt>
+              <dd>{raised !== null ? `${fmtAda(raised)} ADA` : "—"}</dd>
+              <dt>Deadline</dt>
+              <dd>{fmtTime(l.deadline)}</dd>
+              <dt>Sale ends</dt>
+              <dd>{endsInLabel(l, props.chainNow)}</dd>
+              <dt>Sale address</dt>
+              <dd>
+                <a href={explorerAddress(l.saleAddress)} target="_blank" rel="noreferrer">
+                  {shortHash(l.saleAddress)}
+                </a>
+              </dd>
+              <dt>Token policy</dt>
+              <dd className="mono small">{shortHash(l.policyId)}</dd>
+              {l.txHash && (
+                <>
+                  <dt>Creation tx</dt>
+                  <dd>
+                    <a href={explorerTx(l.txHash)} target="_blank" rel="noreferrer">
+                      {shortHash(l.txHash)}
+                    </a>
+                  </dd>
+                </>
+              )}
+            </dl>
+          </section>
+
+          <section className="card">
+            <h3>Your vesting schedule</h3>
+            <p className="hint">
+              Allocations unlock linearly — claim the vested fraction any
+              time from your Portfolio. The remainder stays locked until it
+              vests; the locker can only recover the unclaimed tail after
+              the recovery deadline.
+            </p>
+            <div className="meter token-meter vest-meter">
+              <div style={{ width: `${vestPct}%` }} />
+            </div>
+            <dl className="kv">
+              <dt>Vesting starts</dt>
+              <dd>{fmtTime(l.vestingStart)}</dd>
+              <dt>Fully vested</dt>
+              <dd>{fmtTime(l.vestingEnd)}</dd>
+              <dt>Locker recovery</dt>
+              <dd>{fmtTime(l.vestingRecovery)}</dd>
+              <dt>Total supply minted once</dt>
+              <dd>{fmtInt(BigInt(l.totalSupply))} {l.tokenName}</dd>
+            </dl>
+            <div className="notice">
+              Buyers never need refunds: payment and allocation are created
+              in the same transaction, or the transaction fails. The seller
+              can never sweep proceeds — settle pays the treasury by
+              construction.
+            </div>
+          </section>
+
+          <section className="card">
+            <h3>After you buy</h3>
+            <ol className="after-list">
+              <li>
+                Your lock appears in <a href="#/portfolio">Portfolio</a> as
+                soon as the buy confirms.
+              </li>
+              <li>Claim the vested fraction whenever you like — no windows, no keeper.</li>
+              <li>
+                Holders govern the treasury in <a href="#/governance">Governance</a>;
+                proceeds settle to the policy-bound smart wallet.
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <aside className="token-side">
+          <section className="card sticky-card">
+            <h3>Buy {l.tokenName}</h3>
+            <BuyPanel
+              listing={l}
+              contract={props.contract}
+              saleUtxo={props.saleUtxo}
+              sold={sold}
+              wallet={props.wallet}
+              wallets={props.wallets}
+              connect={props.connect}
+              chainNow={props.chainNow}
+              paused={props.paused}
+              busy={props.busy}
+              run={props.run}
+              signSubmit={props.signSubmit}
+              nowMs={props.nowMs}
+              refresh={props.refresh}
+              variant="detail"
+            />
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 
 function VestingSection(props: {
   wallet: WalletInfo | null;
@@ -868,7 +1684,7 @@ function VestingSection(props: {
   return (
     <section className="flow">
       <SectionHead
-        n="03"
+        n=""
         title="Vesting positions"
         lede="Your linear vesting locks (beneficiary = connected wallet). Released amounts are computed from the onchain datum and schedule; claims settle into your wallet."
       />
@@ -880,8 +1696,10 @@ function VestingSection(props: {
         </div>
       ) : positions.length === 0 ? (
         <div className="empty">
-          No vesting positions for this wallet yet. Buy an allocation in a sale
-          (section 02) or create your own launch (section 01).
+          No vesting positions for this wallet yet.{" "}
+          <a href="#/">Buy an allocation on Discover</a> or{" "}
+          <a href="#/launch">launch your own token</a> — locks you buy land
+          here automatically.
         </div>
       ) : (
         positions.map((p, i) => {
@@ -1089,7 +1907,7 @@ function GovernanceSection(props: {
   return (
     <section className="flow">
       <SectionHead
-        n="04"
+        n=""
         title="Governance"
         lede="Token-weighted DAO over the treasury and protocol parameters. Proposals in this deployment flip the protocol pause flag: a passed poll applies the flip in its closing transaction — nobody can apply it alone."
       />
@@ -1500,7 +2318,7 @@ function TreasurySection(props: {
   return (
     <section className="flow">
       <SectionHead
-        n="05"
+        n=""
         title="Treasury"
         lede="Smart-wallet custody for sale proceeds. Spends need a member signature AND must stay under the 2 ADA per-transaction limit pinned in the spender script — try exceeding it."
       />
